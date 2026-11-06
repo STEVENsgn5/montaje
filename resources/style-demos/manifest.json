@@ -1,0 +1,37 @@
+{
+  "reel-dinamico": {
+    "title": "Demo de Reel dinámico",
+    "duration": 10.11,
+    "width": 540,
+    "height": 960,
+    "source": "Usa material de .RAW y voz sintética."
+  },
+  "clip-podcast": {
+    "title": "Demo de Clip de podcast",
+    "duration": 10.09,
+    "width": 540,
+    "height": 960,
+    "source": "Usa material de .RAW y voz sintética."
+  },
+  "educativo-youtube": {
+    "title": "Demo de Educativo para YouTube",
+    "duration": 11.53,
+    "width": 960,
+    "height": 540,
+    "source": "Usa material de .RAW y voz sintética."
+  },
+  "cinematografico": {
+    "title": "Demo de Cinematográfico",
+    "duration": 11.52,
+    "width": 960,
+    "height": 402,
+    "source": "Usa material de .RAW y voz sintética."
+  },
+  "anuncio-directo": {
+    "title": "Demo de Anuncio directo",
+    "duration": 8.3,
+    "width": 540,
+    "height": 960,
+    "source": "Usa material de .RAW y voz sintética."
+  }
+}
