@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, protocol, shell } from 'electron'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { open as openFile, type FileHandle } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import type { OpCall, Recipe, Settings } from '@shared/types'
 import { startMcpServer, stopMcpServer } from './agents/mcp-http'
+import { listAnimFormats, registerAnimProtocol, renderScenes, sceneDir, useTemplate } from './animation'
+import { runTool, TOOLS } from './agents/tools'
 import { activeRuns, answerPlan, getConversation, resetConversation, revertRun, startRun, stopRun } from './agents/runner'
 import { allJobs, runningJobs } from './bus'
 import { configureEngine, exportProject } from './engine'
@@ -18,12 +20,21 @@ import { timelineWords, findClip } from '@shared/timeline'
 import type { VideoClip } from '@shared/types'
 import { createMainWindow, createTray, hideMini, minimizeToBackground, preloadPath, resizeMini, restoreFromBackground, showMini } from './windows'
 
-app.setName('Montaje')
+app.setName('RawCut')
 if (process.env.MONTAJE_DATA) app.setPath('userData', process.env.MONTAJE_DATA)
+else {
+  // La app se llamaba Montaje: sus proyectos, estilos y ajustes pasan a la carpeta nueva la primera vez.
+  const appData = app.getPath('appData')
+  const current = join(appData, 'RawCut')
+  const legacy = join(appData, 'Montaje')
+  if (!existsSync(current) && existsSync(legacy)) renameSync(legacy, current)
+  app.setPath('userData', current)
+}
 nativeTheme.themeSource = 'dark'
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: true } }
+  { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: true } },
+  { scheme: 'anim', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
 ])
 
 const MIME: Record<string, string> = {
@@ -154,6 +165,12 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   },
   'media.generateImage': (id: string, prompt: string, aspect: string) => generateImage(id, { prompt, aspect, author: 'Tú' }),
 
+  'anim.formats': () => listAnimFormats(),
+  'anim.setup': (id: string, formatId: string, voice: boolean) => store.apply(id, [{ op: 'set_animation', args: { formatId, voice } }], { author: 'Tú', label: 'Video animado' }).project,
+  'anim.useTemplate': (id: string, formatId: string, voice: boolean) => useTemplate(id, formatId, voice, 'Tú'),
+  'anim.render': (id: string, sceneIds?: string[]) => renderScenes(id, sceneIds, 'Tú'),
+  'anim.assemble': (id: string) => store.apply(id, [{ op: 'assemble_animation', args: {} }], { author: 'Tú', label: 'Armar el video animado' }).project,
+  'anim.reveal': (id: string, sceneId: string) => shell.showItemInFolder(join(sceneDir(id, sceneId), 'index.html')),
   'library.styles': () => library.listStyles(),
   'library.saveStyle': (s) => library.saveStyle(s),
   'library.duplicateStyle': (id: string) => library.duplicateStyle(id),
@@ -176,7 +193,7 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
 
   'export.start': async (id: string, preset: string) => {
     const project = store.getProject(id)
-    const dir = join(app.getPath('videos'), 'Montaje')
+    const dir = join(app.getPath('videos'), 'RawCut')
     mkdirSync(dir, { recursive: true })
     const res = await dialog.showSaveDialog({ defaultPath: join(dir, `${project.name.replace(/[/\\:]/g, '-')}.mp4`), filters: [{ name: 'Video', extensions: ['mp4'] }] })
     if (res.canceled || !res.filePath) return null
@@ -184,6 +201,12 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
     return res.filePath
   },
   'export.to': (id: string, preset: string, path: string) => exportProject(id, preset, path),
+  // Las funciones inteligentes de la interfaz usan las mismas herramientas que Claude, sin gastar tokens.
+  'tools.run': (projectId: string, name: string, args: Record<string, unknown>) => {
+    const def = TOOLS.find((t) => t.name === name)
+    if (!def) throw new Error(`Herramienta desconocida: ${name}`)
+    return runTool(def, args, { projectId: () => projectId, author: () => 'Tú' })
+  },
   reveal: (path: string) => shell.showItemInFolder(path),
   'open.path': (path: string) => shell.openPath(path),
 
@@ -224,15 +247,37 @@ function buildMenu() {
   const send = (channel: string) => () => BrowserWindow.getFocusedWindow()?.webContents.send('menu', channel)
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' },
-    { label: 'Archivo', submenu: [{ label: 'Nuevo proyecto', accelerator: 'CmdOrCtrl+N', click: send('new') }, { label: 'Exportar…', accelerator: 'CmdOrCtrl+E', click: send('export') }, { type: 'separator' }, { role: 'close' }] },
-    { label: 'Edición', submenu: [{ label: 'Deshacer', accelerator: 'CmdOrCtrl+Z', click: send('undo') }, { label: 'Rehacer', accelerator: 'Shift+CmdOrCtrl+Z', click: send('redo') }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'Ver', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+    {
+      label: 'Archivo', submenu: [
+        { label: 'Nuevo proyecto', accelerator: 'CmdOrCtrl+N', click: send('new') },
+        { label: 'Importar medios…', accelerator: 'CmdOrCtrl+I', click: send('import') },
+        { label: 'Guardar', accelerator: 'CmdOrCtrl+S', click: send('save') },
+        { label: 'Exportar…', accelerator: 'Shift+CmdOrCtrl+E', click: send('export') },
+        { type: 'separator' }, { role: 'close' }
+      ]
+    },
+    {
+      label: 'Edición', submenu: [
+        { id: 'undo', label: 'Deshacer', accelerator: 'CmdOrCtrl+Z', click: send('undo') },
+        { id: 'redo', label: 'Rehacer', accelerator: 'Shift+CmdOrCtrl+Z', click: send('redo') },
+        { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' },
+        { id: 'selectAll', label: 'Seleccionar todo', accelerator: 'CmdOrCtrl+A', click: send('selectAll') }
+      ]
+    },
+    {
+      label: 'Ver', submenu: [
+        { label: 'Reproductor en pantalla completa', accelerator: 'Ctrl+Cmd+F', click: send('fullscreen') },
+        { label: 'Atajos de teclado', accelerator: 'CmdOrCtrl+/', click: send('shortcuts') },
+        { type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }
+      ]
+    },
     { label: 'Ventana', submenu: [{ label: 'Trabajar en segundo plano', accelerator: 'CmdOrCtrl+Shift+M', click: minimizeToBackground }, { role: 'minimize' }, { role: 'zoom' }] }
   ]))
 }
 
 app.whenReady().then(() => {
   registerMediaProtocol()
+  registerAnimProtocol()
   configureEngine(preloadPath)
   library.ensureLibrary()
   buildMenu()

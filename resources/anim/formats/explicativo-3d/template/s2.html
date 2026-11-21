@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="anim://kit/explicativo-3d/kit.css">
+<script src="anim://runtime/gsap.min.js"></script>
+<script src="anim://runtime/rawcut.js"></script>
+<script type="importmap">{ "imports": { "three": "anim://runtime/three/three.module.js" } }</script>
+</head>
+<body>
+<div class="overlay">
+  <h2 class="title" id="title" style="font-size: calc(var(--u) * 7)">La información <span class="hl">viaja</span></h2>
+  <p class="text" id="sub">De la entrada a la salida, capa por capa</p>
+</div>
+<script type="module">
+  import { setup, network, pulses, pin, ease } from 'anim://kit/explicativo-3d/kit.js'
+  const world = setup()
+  const net = network(world)
+  const flows = [0, 1, 2].map((li) => pulses(world, net.edges.filter((e) => e.mesh.userData.layer === li)))
+  // En vertical las capas son filas: la etiqueta va a la derecha. En horizontal son columnas: va debajo.
+  const tall = RawCut.aspect === 'tall'
+  const offset = tall ? [1.9, 0, 0] : [0, -1, 0]
+  const labels = [
+    pin(world, net.layers[0][net.layers[0].length - 1], 'Entrada', offset),
+    pin(world, net.layers[1][net.layers[1].length - 1], 'Capas ocultas', tall ? [2.6, -1.5, 0] : [1.5, -1, 0]),
+    pin(world, net.layers[3][net.layers[3].length - 1], 'Salida', offset)
+  ]
+  world.update((t) => {
+    net.group.rotation.y = (tall ? 0 : -0.35) + Math.sin(t * 0.35) * 0.12
+    // Cada 2,2 s sale una oleada de señales que cruza las tres capas.
+    const cycle = (t % 2.2) / 2.2
+    flows.forEach((flow, i) => flow.at(cycle * 3 - i))
+    for (const layer of net.layers) for (const node of layer) {
+      const hit = Math.max(0, 1 - Math.abs(cycle * 3 - node.userData.layer) * 2.2)
+      node.material.emissiveIntensity = 0.35 + hit * 1.6
+    }
+  })
+  RawCut.setDuration(6)
+  const tl = RawCut.timeline(gsap.timeline())
+  tl.from('#title', { y: 50, opacity: 0, duration: 0.6, ease: 'power3.out' }, 0.2)
+  tl.from(labels, { scale: 0.4, opacity: 0, duration: 0.45, ease: 'back.out(2)', stagger: 0.5 }, 0.9)
+  tl.from('#sub', { y: 40, opacity: 0, duration: 0.6, ease: 'power3.out' }, 2.6)
+</script>
+</body>
+</html>

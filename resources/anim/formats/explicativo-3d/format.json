@@ -1,0 +1,36 @@
+{
+  "id": "explicativo-3d",
+  "name": "Explicativo 3D",
+  "category": "3D",
+  "description": "Objetos en 3D con luz, profundidad y cámara en movimiento, con títulos encima. Para conceptos que se entienden mejor en el espacio.",
+  "accent": "#8b5cff",
+  "formats": [
+    "reel",
+    "short",
+    "youtube",
+    "square"
+  ],
+  "tags": [
+    "3D",
+    "Cámara",
+    "Conceptos"
+  ],
+  "template": [
+    {
+      "id": "s1",
+      "title": "La red",
+      "narration": "Así es una red neuronal: capas de neuronas conectadas entre sí."
+    },
+    {
+      "id": "s2",
+      "title": "El flujo",
+      "narration": "La información entra, viaja por las capas ocultas y sale convertida en una respuesta."
+    },
+    {
+      "id": "s3",
+      "title": "El aprendizaje",
+      "narration": "Cada conexión aprende un peso. Así la red mejora con cada ejemplo."
+    }
+  ],
+  "posterAt": 3.2
+}

@@ -1,21 +1,26 @@
-# Montaje: plan de producto y arquitectura
+# RawCut: plan de producto y arquitectura
 
-Editor de video para macOS donde Claude edita con un equipo de agentes, sobre un timeline real que tú puedes inspeccionar, corregir y revertir.
+Editor de video de .RAW para macOS donde Claude edita con un equipo de agentes, sobre un timeline real que tú puedes inspeccionar, corregir y revertir.
 
 ## 1. Qué dice la investigación
 
-| Hallazgo | Qué implica para Montaje |
+| Hallazgo | Qué implica para RawCut |
 |---|---|
 | La edición consume cerca del 80 % del esfuerzo de producción, y ya existen las tres capas necesarias: entender video, planear y ejecutar con herramientas ([a16z](https://a16z.com/its-time-for-agentic-video-editing/)). | El concepto funciona. La arquitectura se organiza en esas tres capas. |
 | Descript Underlord funciona como un editor junior: acelera mucho el primer corte, pero a veces borra una repetición intencional. Se recomienda revisar lo que cortó ([reseña](https://chasejarvis.com/blog/descript-underlord-ai/), [foro de Descript](https://feedback.descript.com/feature-requests/p/problems-with-new-underlord-ai-features)). | Todo corte queda en el timeline y es reversible. Nada se borra del original. |
 | Su crítica de fondo: es un agente sobre la transcripción y reorganiza lo que se dice, no lo que muestra la cámara. | Además de transcripción, los agentes ven escenas y hojas de fotogramas, y revisan su propio resultado. |
 | Reelful separa las fases: analizar, proponer un plan que el usuario aprueba y luego ejecutar. Guarda el criterio editorial en skills y añade una capa de verificación ([AI Engineer 2026](https://ai.engineer/talks/building-an-agentic-video-editor-for-mass-consumer)). | Flujo plan → aprobación → ejecución → control de calidad. Tus estilos son skills. |
 | Remotion tiene condiciones de licencia para uso comercial (misma charla). | El motor de render es propio; Remotion queda como opción futura para motion graphics. |
-| Hay servidores MCP que envuelven FFmpeg ([mcp-video](https://pypi.org/project/mcp-video/)) y servicios cerrados con plantillas de marca ([OpusClip MCP](https://www.opus.pro/blog/claude-video-editing-mcp)), pero no encontré un editor abierto con timeline multipista e interfaz para agentes. | Ese es el hueco que ocupa Montaje: timeline visual + agentes + estilos propios. |
+| Hay servidores MCP que envuelven FFmpeg ([mcp-video](https://pypi.org/project/mcp-video/)) y servicios cerrados con plantillas de marca ([OpusClip MCP](https://www.opus.pro/blog/claude-video-editing-mcp)), pero no encontré un editor abierto con timeline multipista e interfaz para agentes. | Ese es el hueco que ocupa RawCut: timeline visual + agentes + estilos propios. |
 | Final Cut, Premiere y Resolve ya tienen máscaras con IA; Larry Jordan encontró que el cabello y las sombras siguen fallando ([comparativa](https://larryjordan.com/articles/compare-ai-assisted-masking-in-final-cut-premiere-resolve/)). | Empezar con Apple Vision (local y gratis) y aceptar sus límites; SAM 2 queda como mejora para objetos específicos. |
 | A los agentes de video les cuesta el motion graphics ([AutoAE](https://autoae.online/blog/ai-video-agents-motion-graphics-problem-2026), fuente de un proveedor). | Animaciones como datos (presets y keyframes) y control de calidad visual. |
 
 Advertencia: buena parte de las fuentes son proveedores o reseñas afiliadas. Son indicios, no pruebas independientes.
+
+**Marca:**
+- **Logotipo:** el de .RAW (punto azul #0052FF, RAW en Montserrat ExtraBold) con CUT donde va BGA.
+- **Ícono:** el punto azul de .RAW partido por el cabezal de la línea de tiempo, sobre negro.
+- **Archivos:** `scripts/make-icons.cjs` genera el ícono; la fuente Montserrat va incluida con su licencia OFL.
 
 ## 2. Principios
 
@@ -122,6 +127,17 @@ Fases: **1** = esta versión, **2** = siguiente, **3** = después.
 | `export_video` | Exporta en segundo plano | 1 |
 | Publicación programada, variantes A/B | Distribución | 3 |
 
+### Videos animados
+| Herramienta | Qué hace | Fase |
+|---|---|---|
+| `start_animation`, `read_format_guide` | Elegir formato y leer su guía, su kit y una escena de ejemplo | 1 |
+| `write_scene`, `edit_scene`, `update_scene` | Escribir o ajustar escenas en HTML con GSAP o Three.js | 1 |
+| `render_scenes` | Grabar cuadro a cuadro, con voz de borrador; devuelve los errores de JavaScript | 1 |
+| `look_at_scene`, `reorder_scenes`, `delete_scene` | Revisar, ordenar y quitar escenas | 1 |
+| Voz real (ElevenLabs), música generada, personajes | Terminar el video sin pasos manuales | 2 |
+
+Formatos incluidos: Explicativo 2D, Tipografía cinética, Pizarra y Explicativo 3D. Cada uno trae su video de ejemplo, hecho con su propia plantilla.
+
 ## 5. Equipo de agentes
 
 | Agente | Se encarga de | Modelo por defecto |
@@ -133,6 +149,7 @@ Fases: **1** = esta versión, **2** = siguiente, **3** = después.
 | Subtítulos | Subtítulos, corrección y estilo | Haiku |
 | Gráficos | Títulos, rótulos, transiciones, imágenes generadas | Sonnet |
 | Sonido | Volumen, música, atenuación | Haiku |
+| Animador | Programa y graba escenas animadas en el formato elegido | Sonnet |
 | Calidad | Revisa fotogramas contra el estilo y la marca; no edita | Sonnet |
 
 **Orden de trabajo.** Analizar → (plan aprobado) → cortar → encuadre, subtítulos, gráficos y sonido en paralelo → calidad → entrega. El corte va primero porque cambia los tiempos de todo lo demás. Modelos y tope de gasto se pueden cambiar en Ajustes.
@@ -145,7 +162,7 @@ Cada pedido se compone de cuatro piezas independientes:
 
 - **Estilo.** Carpeta con `SKILL.md` (criterio editorial en lenguaje natural, formato de skill de Claude) y `style.json` (ritmo, subtítulos, zooms, color). Se puede organizar, marcar favorito, duplicar, editar y crear con Claude, incluso a partir de un video de referencia.
 - **Videos de ejemplo.** Cada estilo guarda videos para elegirlo viéndolo: se reproducen al pasar el cursor por la tarjeta y en los selectores. Hay dos clases y la app las distingue siempre:
-  - **Demo:** generado por Montaje con el estilo. Los 5 estilos iniciales traen uno, con material de .RAW y voz sintética. Esos estilos no salieron de ningún video.
+  - **Demo:** generado por RawCut con el estilo. Los 5 estilos iniciales traen uno, con material de .RAW y voz sintética. Esos estilos no salieron de ningún video.
   - **Referencia:** un video real tuyo. Al aprender un estilo de un video, ese video queda guardado como su origen, y Claude lo mira antes de editar.
 - **Marca.** Colores, tipografías, logo y reglas que Claude no puede romper. Ejemplos: MENDZ con logo blanco sólido y sin texto con contorno; ProAlFit con lenguaje INVIMA ("apoya", nunca "cura").
 - **Formato.** Dimensiones, fps y zonas seguras por red.
@@ -154,7 +171,12 @@ Cada pedido se compone de cuatro piezas independientes:
 ## 7. Experiencia de uso
 
 - **Inicio.** Proyectos, biblioteca y ajustes en una barra lateral translúcida.
-- **Editor.** Visor al centro; a la izquierda medios y transcripción; a la derecha Claude, inspector e historial; timeline multipista abajo.
+- **Editor, organizado como CapCut** para que sea familiar:
+  - Biblioteca a la izquierda por categorías: Medios, Audio, Texto, Subtítulos, Transiciones, Filtros e IA. Las funciones de IA corren en el Mac sin gastar tokens.
+  - Reproductor al centro.
+  - Propiedades a la derecha, con pestañas Video, Audio, Velocidad, Animación y Ajustes. Comparten panel con Claude y el historial.
+  - Línea de tiempo abajo, con su barra de herramientas y alto ajustable.
+- **Atajos de CapCut para escritorio:** ⌘B, Q, W, A/B, J/K/L, ⌘D, V, P, N, ⇧Z y más. La guía completa se abre con ⌘/. Se tomaron los que coinciden en al menos dos listas publicadas; algunos vienen de una sola fuente. Si tu CapCut usa otros, se ajustan en `src/renderer/src/editor/shortcuts.ts`.
 - **Panel de Claude.** Cada agente con su estado en vivo, el plan por aprobar, costo y botón para revertir la corrida.
 - **Edición por transcripción.** Seleccionas palabras y las borras; el video se corta.
 - **Segundo plano.** Mini ventana flotante, icono en la barra de menús, contador en el Dock y notificación cuando termina o necesita tu aprobación.
@@ -185,6 +207,14 @@ Toda la fase 1 está construida.
 | Edición manual con mouse y teclado, app empaquetada con sesión real | Funcionan |
 
 Las pruebas de los videos de ejemplo (`scripts/e2e-styles.mjs`) pasaron 18 de 18, tres veces seguidas.
+
+**Videos animados (10 de noviembre de 2026):**
+
+| Prueba | Resultado |
+|---|---|
+| Plantillas de los 4 formatos | 3 escenas cada una en 7 a 15 s, también en la app empaquetada |
+| Claude, formato 2D | 4 escenas propias con voz y subtítulos en 124 s, US$0.35 |
+| Claude, formato 3D | 4 escenas propias en 227 s, US$0.56; revisó y corrigió dos fallas que encontró |
 
 **Sin probar:**
 - `generate_image` con una clave real de Gemini. Solo se comprobó el aviso cuando falta la clave.

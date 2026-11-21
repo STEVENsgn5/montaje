@@ -8,6 +8,7 @@ import { clipEnd, fmtTime, mergeRanges, projectDuration, sourceTimeOf, timelineW
 import type { ImageClip, Mask, OpCall, Project, VideoClip } from '@shared/types'
 import { exportProject, measureLoudness, renderTimelineSheet } from '../engine'
 import { generateImage } from '../generate'
+import { formatGuide, getAnimFormat, listAnimFormats, readSceneHtml, renderScenes, writeSceneHtml } from '../animation'
 import { addStyleExample, getBrand, getStyle, listBrands, listStyles, saveStyle } from '../library'
 import { allTranscripts, analyze, contactSheet, readAssetData, readTranscript } from '../media'
 import { computeReframe, generateMatte } from '../native'
@@ -632,6 +633,131 @@ export const TOOLS: ToolDef[] = [
     }
   },
   {
+    name: 'get_animation', readOnly: true,
+    description: 'Estado del video animado: formato, si usa voz y cada escena con su id, estado, duración y narración.',
+    shape: {},
+    async run(_a, ctx) {
+      const p = getProject(ctx.projectId())
+      if (!p.animation) return `Este proyecto no es un video animado. Formatos disponibles: ${listAnimFormats().map((f) => f.id).join(', ')}. Usa start_animation si el usuario quiere uno.`
+      const f = getAnimFormat(p.animation.formatId)
+      const scenes = p.animation.scenes.map((s, i) => `${i + 1}. ${s.id} «${s.title}» [${s.status}${s.duration ? ` ${n(s.duration)} s` : ''}${s.voiceDuration ? `, voz ${n(s.voiceDuration)} s` : ''}]${s.error ? ` ERROR: ${s.error.slice(0, 200)}` : ''}\n   Narración: ${s.narration || '(sin narración)'}`)
+      return `Formato: ${f?.name ?? p.animation.formatId} (${p.animation.formatId}) · Lienzo ${p.format.width}x${p.format.height} · Voz de borrador: ${p.animation.voice ? 'sí' : 'no'}\n${scenes.join('\n') || 'Sin escenas todavía.'}`
+    }
+  },
+  {
+    name: 'start_animation',
+    description: 'Convierte el proyecto en un video animado con un formato (explicativo-2d, tipografia-cinetica, pizarra, explicativo-3d). voice=true crea una voz de borrador del sistema por escena.',
+    shape: { formatId: z.string(), voice: z.boolean().default(false) },
+    async run(a, ctx) {
+      if (!getAnimFormat(a.formatId)) throw new Error(`No existe el formato ${a.formatId}. Opciones: ${listAnimFormats().map((f) => f.id).join(', ')}`)
+      edit(ctx, [{ op: 'set_animation', args: { formatId: a.formatId, voice: a.voice } }], `Video animado: ${a.formatId}`)
+      return 'Listo. Lee read_format_guide antes de escribir escenas.'
+    }
+  },
+  {
+    name: 'read_format_guide', readOnly: true,
+    description: 'Guía completa del formato animado del proyecto: estilo, reglas del entorno, API del kit y una escena de ejemplo. Léela una vez antes de escribir escenas.',
+    shape: { formatId: z.string().optional() },
+    async run(a, ctx) {
+      const id = a.formatId ?? getProject(ctx.projectId()).animation?.formatId
+      if (!id) throw new Error('El proyecto no tiene formato animado. Usa start_animation.')
+      return formatGuide(id)
+    }
+  },
+  {
+    name: 'write_scene',
+    description: 'Crea o reemplaza una escena animada con su HTML completo. Sin sceneId crea una escena nueva (al final o en index). narration es lo que dice la voz. Después usa render_scenes.',
+    shape: { sceneId: zId.optional(), title: z.string(), narration: z.string(), html: z.string(), index: zNum.optional() },
+    async run(a, ctx) {
+      const p = getProject(ctx.projectId())
+      if (!p.animation) throw new Error('El proyecto no es un video animado. Usa start_animation.')
+      if (a.sceneId && !p.animation.scenes.some((s) => s.id === a.sceneId)) throw new Error(`No existe la escena ${a.sceneId}`)
+      const id = a.sceneId ?? shortId()
+      writeSceneHtml(p.id, id, a.html)
+      edit(ctx, [{ op: 'upsert_scene', args: { scene: { id, title: a.title, narration: a.narration, status: 'draft', error: undefined }, index: a.index } }], `Escena: ${a.title}`)
+      return `Escena ${id} guardada. Grábala con render_scenes.`
+    }
+  },
+  {
+    name: 'edit_scene',
+    description: 'Reemplaza un fragmento exacto del HTML de una escena, como buscar y reemplazar. Para cambios pequeños gasta mucho menos que reescribirla. find debe aparecer una sola vez, salvo que uses all.',
+    shape: { sceneId: zId, find: z.string(), replace: z.string(), all: z.boolean().optional() },
+    async run(a, ctx) {
+      const p = getProject(ctx.projectId())
+      const html = readSceneHtml(p.id, a.sceneId)
+      const count = html.split(a.find).length - 1
+      if (!count) throw new Error('No encontré ese fragmento en la escena. Léela con read_scene y copia el texto exacto.')
+      if (count > 1 && !a.all) throw new Error(`El fragmento aparece ${count} veces. Hazlo más específico o usa all: true.`)
+      writeSceneHtml(p.id, a.sceneId, a.all ? html.split(a.find).join(a.replace) : html.replace(a.find, a.replace))
+      edit(ctx, [{ op: 'upsert_scene', args: { scene: { id: a.sceneId, status: 'draft', error: undefined } } }], 'Editar escena')
+      return `Escena ${a.sceneId} editada. Grábala con render_scenes.`
+    }
+  },
+  {
+    name: 'read_scene', readOnly: true,
+    description: 'Devuelve el HTML de una escena.',
+    shape: { sceneId: zId },
+    async run(a, ctx) { return readSceneHtml(ctx.projectId(), a.sceneId) }
+  },
+  {
+    name: 'update_scene',
+    description: 'Cambia el título o la narración de una escena sin tocar su animación. Si cambia la narración y hay voz, la voz se regenera al grabar.',
+    shape: { sceneId: zId, title: z.string().optional(), narration: z.string().optional() },
+    async run(a, ctx) {
+      const scene: Record<string, unknown> = { id: a.sceneId, status: 'draft' }
+      if (a.title !== undefined) scene.title = a.title
+      if (a.narration !== undefined) scene.narration = a.narration
+      edit(ctx, [{ op: 'upsert_scene', args: { scene } }], 'Editar escena')
+      return 'Listo. Grábala con render_scenes.'
+    }
+  },
+  {
+    name: 'render_scenes',
+    description: 'Graba escenas a video (con su voz si el proyecto la usa) y arma la línea de tiempo en orden. Pasa siempre los ids de las escenas que te tocan; sin sceneIds graba todas las que tienen cambios. Devuelve los errores de JavaScript para que los corrijas.',
+    shape: { sceneIds: z.array(zId).optional() },
+    async run(a, ctx) {
+      const results = await renderScenes(ctx.projectId(), a.sceneIds, ctx.author())
+      ctx.onEdit?.()
+      const p = getProject(ctx.projectId())
+      const lines = results.map((r) => `${r.ok ? 'OK' : 'ERROR'} ${r.id} (${p.animation?.scenes.find((s) => s.id === r.id)?.title ?? ''}): ${r.message}`)
+      return `${lines.join('\n') || 'No había escenas con cambios.'}\n${brief(p)}`
+    }
+  },
+  {
+    name: 'look_at_scene', readOnly: true,
+    description: 'Muestra fotogramas de una escena ya grabada, con su tiempo, para revisar que se lea bien y que nada quede cortado.',
+    shape: { sceneId: zId, count: zNum.max(12).optional() },
+    async run(a, ctx) {
+      const p = getProject(ctx.projectId())
+      const scene = p.animation?.scenes.find((s) => s.id === a.sceneId)
+      const asset = p.assets.find((x) => x.id === scene?.assetId)
+      if (!scene || !asset) throw new Error('Esa escena todavía no está grabada. Usa render_scenes.')
+      const count = a.count ?? 4
+      const times = Array.from({ length: count }, (_, i) => (asset.duration * (i + 0.5)) / count)
+      const vertical = asset.height > asset.width
+      const jpeg = await contactSheet(asset.path, times, vertical ? 200 : 320, vertical ? Math.min(count, 6) : 4)
+      return { content: [{ type: 'image', data: jpeg.toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: `Escena «${scene.title}», fotogramas en ${times.map(n).join(', ')} s` }] }
+    }
+  },
+  {
+    name: 'reorder_scenes',
+    description: 'Cambia el orden de las escenas y vuelve a armar la línea de tiempo.',
+    shape: { order: z.array(zId).min(1) },
+    async run(a, ctx) {
+      edit(ctx, [{ op: 'reorder_scenes', args: { order: a.order } }, { op: 'assemble_animation', args: {} }], 'Ordenar escenas')
+      return `Listo. ${brief(getProject(ctx.projectId()))}`
+    }
+  },
+  {
+    name: 'delete_scene',
+    description: 'Quita una escena del video y vuelve a armar la línea de tiempo.',
+    shape: { sceneId: zId },
+    async run(a, ctx) {
+      edit(ctx, [{ op: 'remove_scene', args: { sceneId: a.sceneId } }, { op: 'assemble_animation', args: {} }], 'Quitar escena')
+      return `Listo. ${brief(getProject(ctx.projectId()))}`
+    }
+  },
+  {
     name: 'checkpoint',
     description: 'Guarda un punto de control con nombre, al que se puede volver.',
     shape: { label: z.string() },
@@ -726,7 +852,7 @@ export const TOOLS: ToolDef[] = [
     async run(a, ctx) {
       const p = getProject(ctx.projectId())
       const safe = (a.filename ?? p.name).replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'video'
-      const dir = join(app.getPath('videos'), 'Montaje')
+      const dir = join(app.getPath('videos'), 'RawCut')
       mkdirSync(dir, { recursive: true })
       const out = join(dir, `${safe}-${shortId().slice(0, 4)}.mp4`)
       await exportProject(p.id, a.preset, out)
@@ -751,7 +877,10 @@ export function describeActivity(name: string, input: any): string {
     set_transform: 'Ajustando el encuadre', add_zoom: 'Añadiendo un zoom', set_shape_mask: 'Creando una máscara', generate_matte: 'Recortando a la persona', apply_matte_effect: 'Aplicando la máscara',
     clear_mask: 'Quitando una máscara', text_behind_subject: 'Texto detrás de la persona', set_color: 'Ajustando el color', add_transition: 'Añadiendo una transición', add_text: 'Añadiendo texto', edit_text: 'Editando texto',
     generate_captions: 'Generando subtítulos', set_caption_style: 'Ajustando subtítulos', fix_caption_word: `Corrigiendo "${input?.find ?? ''}"`, generate_image: 'Generando una imagen', insert_image: 'Insertando una imagen',
-    set_audio: 'Ajustando el audio', add_music: 'Añadiendo música', normalize_audio: 'Nivelando el audio', checkpoint: 'Guardando punto de control', undo: 'Deshaciendo', restore_checkpoint: 'Restaurando', list_styles: 'Consultando estilos', read_style: 'Leyendo un estilo', look_at_style_examples: 'Mirando ejemplos del estilo', save_style: 'Guardando un estilo', export_video: 'Exportando'
+    set_audio: 'Ajustando el audio', add_music: 'Añadiendo música', normalize_audio: 'Nivelando el audio', checkpoint: 'Guardando punto de control', undo: 'Deshaciendo', restore_checkpoint: 'Restaurando', list_styles: 'Consultando estilos', read_style: 'Leyendo un estilo', look_at_style_examples: 'Mirando ejemplos del estilo',
+    get_animation: 'Revisando las escenas', start_animation: 'Preparando el video animado', read_format_guide: 'Leyendo la guía del formato', write_scene: `Animando «${input?.title ?? 'escena'}»`,
+    edit_scene: 'Ajustando una escena', read_scene: 'Leyendo una escena', update_scene: 'Cambiando el guion', render_scenes: 'Grabando escenas', look_at_scene: 'Revisando una escena',
+    reorder_scenes: 'Ordenando escenas', delete_scene: 'Quitando una escena', save_style: 'Guardando un estilo', export_video: 'Exportando'
   }
   return map[name] ?? name
 }

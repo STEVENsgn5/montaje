@@ -1,0 +1,41 @@
+@font-face { font-family: "Montserrat"; src: url("anim://runtime/fonts/montserrat.woff2") format("woff2"); font-weight: 100 900; }
+
+:root {
+  --bg: #0a0a0b;
+  --ink: #ffffff;
+  --accent: #ffd60a;
+  --alert: #ff3b30;
+  --cool: #0052ff;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body { font-family: "Montserrat", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+
+/* Fondo: viñeta y grano suave */
+.bg { position: absolute; inset: 0; background: radial-gradient(90% 70% at 50% 45%, #1b1b1f, var(--bg) 75%); }
+.flash { position: absolute; inset: 0; background: var(--accent); opacity: 0; }
+.flash.cool { background: var(--cool); }
+
+.stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 2); padding: calc(var(--u) * 7); text-align: center; }
+/* Las palabras: enormes, en mayúsculas y apretadas */
+.big { font-size: calc(var(--u) * 19); font-weight: 900; line-height: 0.92; letter-spacing: -0.04em; text-transform: uppercase; }
+.mid { font-size: calc(var(--u) * 11); font-weight: 900; line-height: 0.95; letter-spacing: -0.03em; text-transform: uppercase; }
+.small { font-size: calc(var(--u) * 5.2); font-weight: 600; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.78); }
+[data-aspect="wide"] .big { font-size: calc(var(--u) * 16); }
+.accent { color: var(--accent); }
+.alert { color: var(--alert); }
+.outline { color: transparent; -webkit-text-stroke: calc(var(--u) * 0.35) var(--ink); }
+.w { display: inline-block; white-space: pre; }
+
+/* Resaltado: una barra que entra detrás del texto */
+.mark { position: relative; display: inline-block; padding: 0 0.12em; }
+.mark > .bar { position: absolute; left: 0; right: 0; top: 12%; bottom: 8%; background: var(--accent); transform-origin: left center; z-index: -1; }
+.mark.dark { color: var(--bg); }
+
+/* Tachado */
+.strike { position: relative; display: inline-block; }
+.strike > .line { position: absolute; left: -4%; right: -4%; top: 52%; height: 0.12em; background: var(--alert); transform-origin: left center; border-radius: 0.06em; }
+
+.underline { display: block; height: calc(var(--u) * 1.2); width: 100%; background: var(--accent); transform-origin: left center; border-radius: 999px; }
+.counter { font-variant-numeric: tabular-nums; }

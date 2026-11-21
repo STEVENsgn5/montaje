@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="anim://kit/tipografia-cinetica/kit.css">
+<script src="anim://runtime/gsap.min.js"></script>
+<script src="anim://runtime/rawcut.js"></script>
+<script src="anim://kit/tipografia-cinetica/kit.js"></script>
+</head>
+<body>
+<div class="bg"></div>
+<div class="stage">
+  <p class="mid" id="line1">Calcula la</p>
+  <p class="big"><span class="mark dark" id="m"><span class="bar"></span>siguiente</span></p>
+  <p class="big" id="line3">palabra</p>
+  <p class="small" id="type">…una y otra vez, millones de veces.</p>
+</div>
+<script>
+  Kit.drift('.stage', 1.04, 1)
+  RawCut.setDuration(5.3)
+  const tl = RawCut.timeline(gsap.timeline())
+  Kit.rise(tl, Kit.words(document.getElementById('line1')), 0.1)
+  Kit.slam(tl, '#m', 0.7)
+  Kit.mark(tl, document.getElementById('m'), 1.05)
+  Kit.slam(tl, '#line3', 1.5)
+  Kit.type(tl, document.getElementById('type'), 2.3, 26)
+  tl.to('#line3', { color: '#ffd60a', duration: 0.2 }, 3.4)
+  Kit.out(tl, '.stage > *', RawCut.duration - 0.4, { stagger: 0.04 })
+</script>
+</body>
+</html>

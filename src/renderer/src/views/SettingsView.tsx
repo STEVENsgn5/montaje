@@ -36,7 +36,7 @@ export function SettingsView() {
   const update = async (patch: Partial<Settings>) => {
     try { set({ settings: await rpc<Settings>('settings.update', patch) }) } catch (err) { fail(err) }
   }
-  const command = `claude mcp add --transport http montaje http://127.0.0.1:${settings.mcpPort}/mcp`
+  const command = `claude mcp add --transport http rawcut http://127.0.0.1:${settings.mcpPort}/mcp`
   return (
     <div className="page narrow">
       <header className="page-head">
@@ -46,7 +46,7 @@ export function SettingsView() {
 
       <section className="settings-group">
         <h2>Claude</h2>
-        <SecretField label="Clave de Anthropic (opcional)" name="anthropicKey" isSet={settings.anthropicKeySet} placeholder="sk-ant-…" hint="Sin clave, Montaje usa tu sesión de Claude Code en este Mac." />
+        <SecretField label="Clave de Anthropic (opcional)" name="anthropicKey" isSet={settings.anthropicKeySet} placeholder="sk-ant-…" hint="Sin clave, RawCut usa tu plan de Claude con la sesión de Claude Code de este Mac y no cobra nada aparte. Con clave, cada corrida se cobra por uso a esa cuenta." />
         <div className="row-3">
           {([['directorModel', 'Director'], ['workerModel', 'Editores'], ['fastModel', 'Tareas simples']] as const).map(([key, label]) => (
             <Field key={key} label={label}>
@@ -56,7 +56,7 @@ export function SettingsView() {
             </Field>
           ))}
         </div>
-        <Slider label="Tope de gasto por corrida" value={settings.maxBudgetUsd} min={0.5} max={20} step={0.5} format={(v) => `US$${v.toFixed(2)}`} onInput={(v) => set({ settings: { ...settings, maxBudgetUsd: v } })} onCommit={(v) => void update({ maxBudgetUsd: v })} />
+        <Slider label={settings.anthropicKeySet ? 'Tope de gasto por corrida' : 'Tope por corrida'} hint={settings.anthropicKeySet ? 'Se cobra por uso a tu clave de Anthropic. La corrida se detiene al llegar a este monto.' : 'Con tu plan no se cobra: el monto es lo que costaría pagando por uso. Sirve para que una sola corrida no gaste mucho del límite del plan.'} value={settings.maxBudgetUsd} min={0.5} max={20} step={0.5} format={(v) => `US$${v.toFixed(2)}`} onInput={(v) => set({ settings: { ...settings, maxBudgetUsd: v } })} onCommit={(v) => void update({ maxBudgetUsd: v })} />
         <Toggle checked={settings.planFirst} onChange={(v) => void update({ planFirst: v })} label="Proponer un plan antes de editar" detail="Claude espera tu aprobación antes de tocar el timeline." />
       </section>
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { CAPTION_PRESETS } from '@shared/presets'
-import type { Style, StyleExample } from '@shared/types'
+import type { AnimFormat, Style, StyleExample } from '@shared/types'
 import { mediaUrl } from '../engine/compositor'
 import { rpc, useApp } from '../store'
 
@@ -96,7 +96,7 @@ export function ExamplesSection({ style, onChange }: { style: Style; onChange: (
         <h4>{current.title}</h4>
         <p>
           {current.kind === 'demo'
-            ? `Demo generado por Montaje con este estilo, para mostrar su ritmo y sus subtítulos. ${current.source ?? ''} El estilo no salió de este video.`
+            ? `Demo generado por RawCut con este estilo, para mostrar su ritmo y sus subtítulos. ${current.source ?? ''} El estilo no salió de este video.`
             : `Video de referencia: ${current.source ?? current.title}. Claude lo mira antes de editar con este estilo.`}
         </p>
         <div className="example-list">
@@ -112,6 +112,25 @@ export function ExamplesSection({ style, onChange }: { style: Style; onChange: (
         </div>
         {addButton}
       </div>
+    </div>
+  )
+}
+
+/** Portada de un formato animado: su video de ejemplo corre al pasar el cursor. */
+export function AnimFormatCover({ format, compact, children }: { format: AnimFormat; compact?: boolean; children?: ReactNode }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const ex = format.example
+  const wide = ex ? ex.width >= ex.height : false
+  return (
+    <div className={`style-cover anim-cover ${compact ? 'compact' : ''} ${ex ? 'has-video' : ''}`} style={{ '--accent': format.accent } as React.CSSProperties}
+      onMouseEnter={() => { void video.current?.play().catch(() => undefined) }} onMouseLeave={() => { video.current?.pause(); video.current?.load() }}>
+      <span className="example-badge">{format.category}</span>
+      {ex ? (
+        <div className="style-frame" style={{ aspectRatio: `${ex.width} / ${ex.height}`, ...(wide ? { width: 'calc(100% - 20px)' } : { height: 'calc(100% - 20px)' }) }}>
+          <video ref={video} src={mediaUrl(ex.path)} poster={ex.posterPath ? mediaUrl(ex.posterPath) : undefined} muted loop playsInline preload="none" />
+        </div>
+      ) : <div className="style-phone"><span>{format.name}</span></div>}
+      {children}
     </div>
   )
 }

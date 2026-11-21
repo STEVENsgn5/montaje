@@ -4,7 +4,7 @@ import { Editor } from './Editor'
 import { Home } from './Home'
 import { NewProjectSheet } from './NewProject'
 import { BrandSheet, StyleSheet } from './Library'
-import { ExportSheet, ImageSheet } from '../editor/Sheets'
+import { ExportSheet, ImageSheet, ShortcutsSheet } from '../editor/Sheets'
 
 export function App() {
   const { route, sheet, toast, set, loadLibrary, loadProjects } = useApp()
@@ -19,6 +19,7 @@ export function App() {
       {route === 'home' ? <Home /> : <Editor />}
       {sheet === 'new' && <NewProjectSheet onClose={() => set({ sheet: null })} />}
       {sheet === 'export' && <ExportSheet onClose={() => set({ sheet: null })} />}
+      {sheet === 'shortcuts' && <ShortcutsSheet onClose={() => set({ sheet: null })} />}
       {typeof sheet === 'object' && sheet?.kind === 'style' && <StyleSheet style={sheet.style} onClose={() => set({ sheet: null })} />}
       {typeof sheet === 'object' && sheet?.kind === 'brand' && <BrandSheet brand={sheet.brand} onClose={() => set({ sheet: null })} />}
       {typeof sheet === 'object' && sheet?.kind === 'image' && <ImageSheet onClose={() => set({ sheet: null })} />}

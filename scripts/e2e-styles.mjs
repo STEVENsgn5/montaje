@@ -113,7 +113,7 @@ check('nuevo proyecto: elegir estilo viendo el video', await playing(tileVideo),
 await win.waitForTimeout(150)
 await win.screenshot({ path: join(out, '62-nuevo.png') })
 await win.keyboard.press('Escape')
-await win.click('.project-card')
+await win.click('.project-card:not(.new-card)')
 await win.waitForSelector('.editor')
 await win.waitForTimeout(500)
 await win.click('.recipe-chips .picker:nth-child(1) .chip')

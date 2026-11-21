@@ -1,4 +1,4 @@
-// Modelo de datos de Montaje. Tiempos en segundos; posiciones normalizadas respecto al lienzo.
+// Modelo de datos de RawCut. Tiempos en segundos; posiciones normalizadas respecto al lienzo.
 
 export interface SafeArea { top: number; bottom: number; left: number; right: number }
 
@@ -62,6 +62,8 @@ export interface ClipBase {
   duration: number
   label?: string
   author?: string
+  /** Desactivado (tecla V): sigue en el timeline pero no se ve ni se oye. */
+  disabled?: boolean
 }
 
 export interface VisualProps {
@@ -188,6 +190,8 @@ export interface Asset {
   codec?: string
   origin: 'import' | 'generated'
   prompt?: string
+  /** Escena animada de la que salió este video o esta voz. */
+  sceneId?: string
   analysis: AssetAnalysis
 }
 
@@ -207,6 +211,42 @@ export interface Recipe {
   formatId: string
   styleId?: string
   brandId?: string
+  animFormatId?: string
+}
+
+/** Escena de un video animado: una página HTML que RawCut graba cuadro a cuadro. */
+export interface AnimScene {
+  id: string
+  title: string
+  narration: string
+  status: 'draft' | 'rendering' | 'ready' | 'error'
+  error?: string
+  assetId?: string
+  voiceAssetId?: string
+  voiceDuration?: number
+  /** Narración con la que se generó la voz: si cambia, la voz se vuelve a generar. */
+  voiceText?: string
+  duration?: number
+  updatedAt: number
+}
+
+export interface ProjectAnimation {
+  formatId: string
+  voice: boolean
+  scenes: AnimScene[]
+}
+
+export interface AnimFormat {
+  id: string
+  name: string
+  category: '2D' | '3D'
+  description: string
+  accent: string
+  formats: string[]
+  tags: string[]
+  template: { id: string; title: string; narration: string }[]
+  skill: string
+  example?: { path: string; posterPath?: string; width: number; height: number; duration: number }
 }
 
 export interface Project {
@@ -220,6 +260,7 @@ export interface Project {
   tracks: Track[]
   mattes: Matte[]
   coverAssetId?: string
+  animation?: ProjectAnimation
 }
 
 export interface ProjectSummary {
@@ -349,7 +390,11 @@ export interface Run {
   agents: AgentState[]
   edits: number
   checkpointId: string
+  /** Lo que costaría la corrida con precios de pago por uso. Con el plan de Claude es solo una referencia. */
   costUsd?: number
+  /** 'plan': va por la suscripción de Claude (no se cobra aparte); 'api': se cobra a la clave de Anthropic. */
+  billing?: 'plan' | 'api'
+  planName?: string
   inputTokens?: number
   outputTokens?: number
   reverted?: boolean

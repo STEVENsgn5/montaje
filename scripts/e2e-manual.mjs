@@ -20,7 +20,7 @@ const check = (name, ok, detail = '') => console.log(`${ok ? 'OK ' : 'FALLA'} ${
 await win.click('.page-head .btn.primary')
 await win.fill('.sheet input', 'Creado desde la interfaz')
 await win.click('.format-tile:has-text("YouTube")')
-await win.click('.pill:has-text("Cinematográfico")')
+await win.click('.style-tile:has-text("Cinematográfico")')
 await win.click('.sheet-foot .btn.primary')
 await win.waitForSelector('.editor')
 const id = (await rpc('projects.list'))[0].id
@@ -44,7 +44,7 @@ await win.mouse.click(b.x + b.width * 0.5, b.y + b.height / 2)
 await win.waitForTimeout(300)
 c = await clips()
 check('la cuchilla divide', c.length === 2, c.map((x) => `${x.start.toFixed(1)}+${x.duration.toFixed(1)}`).join(' '))
-await win.keyboard.press('v')
+await win.keyboard.press('a')
 
 // Recortar por el borde derecho del primer clip
 b = await box()
@@ -84,7 +84,7 @@ check('borrar en la pista principal adelanta lo siguiente', c.length === 1 && Ma
 
 // Inspector y vista previa local
 await win.locator('.tl-clip.video').first().click()
-await win.click('.pane.right .segmented button:nth-child(2)')
+await win.click('.pane.right .pane-head button:has-text("Propiedades")')
 await win.waitForSelector('.inspector')
 const slider = win.locator('.slider input').first()
 const sb = await slider.boundingBox()
@@ -94,13 +94,13 @@ c = await clips()
 check('el control de escala guarda el valor', Math.abs(c[0].transform.scale - 1) > 0.05, c[0].transform.scale.toFixed(2))
 
 // Estilo desde el compositor de Claude, texto en el timeline y reproducción con teclado
-await win.click('.pane.right .segmented button:nth-child(1)')
+await win.click('.pane.right .pane-head button:has-text("Claude")')
 await win.click('.recipe-chips .picker:nth-child(1) .chip')
 await win.click('.menu button:has-text("Reel dinámico")')
 await win.waitForTimeout(250)
 check('cambiar estilo desde el panel', (await rpc('projects.open', id)).recipe.styleId === 'reel-dinamico')
 const t0 = await win.textContent('.timecode')
-await win.click('.tl-duration')
+await win.click('.tl-toolbar')
 await win.keyboard.press('Space')
 await win.waitForTimeout(700)
 const running = await win.textContent('.timecode')

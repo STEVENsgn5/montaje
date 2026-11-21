@@ -1,0 +1,36 @@
+{
+  "id": "tipografia-cinetica",
+  "name": "Tipografía cinética",
+  "category": "2D",
+  "description": "Palabras gigantes que golpean al ritmo de la voz, con resaltados, tachados y sacudidas. Ideal para una idea fuerte o una frase que choca.",
+  "accent": "#ffd60a",
+  "formats": [
+    "reel",
+    "short",
+    "tiktok",
+    "square"
+  ],
+  "tags": [
+    "Texto",
+    "Ritmo",
+    "Impacto"
+  ],
+  "template": [
+    {
+      "id": "s1",
+      "title": "Gancho",
+      "narration": "Algo que casi nadie sabe: la inteligencia artificial no piensa. Predice."
+    },
+    {
+      "id": "s2",
+      "title": "Explicación",
+      "narration": "Calcula la siguiente palabra, una y otra vez, millones de veces."
+    },
+    {
+      "id": "s3",
+      "title": "Remate",
+      "narration": "Por eso suena humana, aunque no entienda lo que dice."
+    }
+  ],
+  "posterAt": 3.4
+}

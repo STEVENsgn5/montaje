@@ -1,0 +1,38 @@
+@font-face { font-family: "Montserrat"; src: url("anim://runtime/fonts/montserrat.woff2") format("woff2"); font-weight: 100 900; }
+
+:root {
+  --paper: #f7f4ec;
+  --ink: #1d1d22;
+  --blue: #1f5bd8;
+  --red: #e0402a;
+  --green: #2f9e5b;
+  --hand: "Marker Felt", "Chalkboard SE", "Noteworthy", "Montserrat", sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body {
+  font-family: var(--hand);
+  color: var(--ink);
+  background:
+    linear-gradient(rgba(31, 91, 216, 0.06) 1px, transparent 1px) 0 0 / 100% calc(var(--u) * 6),
+    radial-gradient(120% 90% at 50% 40%, #fffdf7, var(--paper));
+}
+
+/* El dibujo vive en un SVG que ocupa todo el lienzo. Coordenadas: 1000 de ancho y el alto según la proporción. */
+svg.board { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ink { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.ink.blue { stroke: var(--blue); }
+.ink.red { stroke: var(--red); }
+.ink.green { stroke: var(--green); }
+.ink.thin { stroke-width: 4; }
+.fill-blue { fill: rgba(31, 91, 216, 0.14); stroke: none; }
+.fill-yellow { fill: rgba(255, 214, 10, 0.55); stroke: none; }
+
+/* Texto escrito a mano dentro del SVG */
+.hand { font-family: var(--hand); fill: var(--ink); }
+.hand.title { font-size: 76px; font-weight: 700; }
+.hand.label { font-size: 46px; }
+.hand.note { font-size: 38px; fill: #4a4a52; }
+.hand.blue { fill: var(--blue); }
+.hand.red { fill: var(--red); }

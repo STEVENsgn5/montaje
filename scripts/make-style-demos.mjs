@@ -1,4 +1,4 @@
-// Genera el video de demostración de cada estilo con el motor real de Montaje, sin Claude y sin gastar tokens.
+// Genera el video de demostración de cada estilo con el motor real de RawCut, sin Claude y sin gastar tokens.
 // Material: videos propios de .RAW y voz sintética de macOS. No usar material de clientes: estos videos van en el repositorio.
 // Uso: node scripts/make-style-demos.mjs <carpeta-de-trabajo>
 import { _electron as electron } from 'playwright-core'
@@ -53,9 +53,10 @@ const DEMOS = {
   },
   'anuncio-directo': {
     format: 'reel',
-    voice: '¿Tus videos tardan días en salir? [[slnc 500]] Montaje los edita por ti, con tu estilo. [[slnc 500]] Revisas cada corte y decides qué se queda. [[slnc 500]] Pruébalo hoy.',
+    voice: '¿Tus videos tardan días en salir? [[slnc 500]] Ráu cat los edita por ti, con tu estilo. [[slnc 500]] Revisas cada corte y decides qué se queda. [[slnc 500]] Pruébalo hoy.',
     shots: [pool, church(8, 10.5), waterfall, city(2, 6.9)],
-    cta: { text: 'Pruébalo hoy', duration: 2.2 }
+    cta: { text: 'Pruébalo hoy', duration: 2.2 },
+    brand: { before: 'los edita', name: 'RawCut' }
   }
 }
 
@@ -77,6 +78,8 @@ const data = join(work, 'data')
 rmSync(data, { recursive: true, force: true })
 mkdirSync(data, { recursive: true })
 const app = await electron.launch({ args: ['.'], cwd: resolve('.'), env: { ...process.env, MONTAJE_DATA: data, MONTAJE_TEST: '1' } })
+app.process().stderr?.on('data', (d) => process.stderr.write(`[proceso principal] ${d}`))
+app.on('close', () => console.log('[la app se cerró]'))
 const win = await app.firstWindow()
 await win.waitForSelector('.home')
 const rpc = (method, ...args) => win.evaluate(([m, a]) => window.montaje.rpc(m, ...a), [method, args])
@@ -130,6 +133,18 @@ for (const [id, demo] of Object.entries(DEMOS)) {
     for (const clip of clips().slice(1)) await tool('add_transition', { clipId: clip.id, type: 'fade', duration: 0.6 })
   }
   if (captions) await tool('generate_captions', { preset: captions })
+  if (demo.brand) {
+    // El modelo de voz no conoce la marca: se corrige la palabra que va justo antes de la frase indicada.
+    const current = await rpc('projects.open', project.id)
+    const clip = current.tracks.flatMap((t) => t.clips).find((c) => c.type === 'captions')
+    const [first, second] = demo.brand.before.split(' ')
+    let at = clip.words.findIndex((w, i) => w.text.toLowerCase() === first && clip.words[i + 1]?.text.toLowerCase().startsWith(second))
+    if (at < 1) throw new Error(`No encontré "${demo.brand.before}" en los subtítulos de ${id}`)
+    // "Ráu cat" puede llegar como una o dos palabras.
+    const start = clip.words[at - 2] && /^r[aá]u$/i.test(clip.words[at - 2].text) ? at - 2 : at - 1
+    const words = [...clip.words.slice(0, start), { ...clip.words[start], text: demo.brand.name, e: clip.words[at - 1].e }, ...clip.words.slice(at)]
+    await rpc('projects.apply', project.id, [{ op: 'update_clip', args: { clipId: clip.id, patch: { words } } }], 'Corregir la marca')
+  }
   p = await rpc('projects.open', project.id)
   const words = await rpc('media.timelineWords', project.id)
   const total = p.tracks.reduce((m, t) => t.clips.reduce((x, c) => Math.max(x, c.start + c.duration), m), 0)

@@ -1,4 +1,6 @@
-# Montaje
+# RawCut
+
+Editor de video de .RAW.
 
 Editor de video para macOS donde Claude edita con un equipo de agentes, sobre un timeline real que puedes inspeccionar, corregir y revertir. El plan completo y la investigación están en [docs/PLAN.md](docs/PLAN.md).
 
@@ -15,16 +17,28 @@ Para generar la app:
 npm run dist
 ```
 
-Queda en `dist/mac-arm64/Montaje.app`.
+Queda en `dist/mac-arm64/RawCut.app`.
 
 **Requisitos:** Mac con Apple Silicon y macOS 26 o superior (transcripción con `SpeechAnalyzer`), Xcode Command Line Tools para compilar el binario nativo y Claude Code con sesión iniciada, o una clave de Anthropic en Ajustes.
+
+## Videos animados
+
+Además de editar material grabado, RawCut crea videos animados desde cero:
+- **Cómo funciona:** cada escena es una página HTML animada (GSAP para 2D, Three.js para 3D) que RawCut graba cuadro a cuadro en tu Mac.
+- **Formatos:** viven en `resources/anim/formats/<id>/`. Cada uno trae `format.json`, `SKILL.md` (guía para Claude), `kit/` (estilos y ayudas), `template/` (escenas de ejemplo) y su video `example.mp4`.
+- **Videos de ejemplo:** se regeneran con `node scripts/make-anim-examples.mjs <carpeta>`.
+- **Escenas de cada proyecto:** quedan en `~/Library/Application Support/RawCut/projects/<id>/animations/`.
+
+## Atajos de teclado
+
+Siguen la distribución de CapCut para escritorio. En la app, ⌘/ muestra la lista completa; están definidos en `src/renderer/src/editor/shortcuts.ts`.
 
 ## Conexión con Claude Code
 
 Con la app abierta y un proyecto en pantalla:
 
 ```bash
-claude mcp add --transport http montaje http://127.0.0.1:3950/mcp
+claude mcp add --transport http rawcut http://127.0.0.1:3950/mcp
 ```
 
 ## Dónde está cada cosa
@@ -38,7 +52,7 @@ claude mcp add --transport http montaje http://127.0.0.1:3950/mcp
 | `src/renderer/src/editor` | Timeline, visor, inspector, panel de Claude |
 | `native` | Binario Swift: transcripción, recorte de personas y seguimiento de caras |
 
-Los datos viven en `~/Library/Application Support/Montaje`. Cada estilo es una carpeta en `library/styles/` con un `SKILL.md` y un `style.json`.
+Los datos viven en `~/Library/Application Support/RawCut`. Cada estilo es una carpeta en `library/styles/` con un `SKILL.md` y un `style.json`.
 
 ## Pruebas
 

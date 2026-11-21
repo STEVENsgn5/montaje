@@ -76,7 +76,7 @@ await win.evaluate(async (id) => { window.location.hash = '#home' ; return id },
 await win.reload()
 await win.waitForSelector('.home')
 await win.waitForTimeout(300)
-await win.click('.project-card')
+await win.click('.project-card:not(.new-card)')
 await win.waitForSelector('.editor')
 await win.waitForTimeout(1500)
 await win.evaluate(() => document.querySelector('.tl-ruler')?.dispatchEvent(new PointerEvent('pointerdown', { clientX: 500, bubbles: true })))

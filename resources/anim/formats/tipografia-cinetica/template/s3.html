@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="anim://kit/tipografia-cinetica/kit.css">
+<script src="anim://runtime/gsap.min.js"></script>
+<script src="anim://runtime/rawcut.js"></script>
+<script src="anim://kit/tipografia-cinetica/kit.js"></script>
+</head>
+<body>
+<div class="bg"></div>
+<div class="flash cool"></div>
+<div class="stage">
+  <p class="mid" id="a">Por eso</p>
+  <p class="big accent" id="b">suena</p>
+  <p class="big outline" id="c">humana</p>
+  <span class="underline" id="u"></span>
+  <p class="small" id="d">aunque no entienda lo que dice.</p>
+</div>
+<script>
+  Kit.drift('.stage', 1, 1.07)
+  RawCut.setDuration(5.2)
+  const tl = RawCut.timeline(gsap.timeline())
+  Kit.rise(tl, '#a', 0.1)
+  Kit.slam(tl, '#b', 0.6)
+  Kit.shake(tl, 0.7)
+  Kit.flash(tl, 1.2)
+  Kit.slam(tl, '#c', 1.2)
+  tl.from('#u', { scaleX: 0, duration: 0.5, ease: 'power3.inOut' }, 1.9)
+  Kit.rise(tl, Kit.words(document.getElementById('d')), 2.5)
+</script>
+</body>
+</html>

@@ -108,7 +108,7 @@ export function buildAudioGraph(project: Project): { inputs: string[]; graph: st
   for (const track of project.tracks) {
     if (track.muted || track.kind === 'text') continue
     for (const clip of track.clips) {
-      if (clip.type !== 'video' && clip.type !== 'audio') continue
+      if ((clip.type !== 'video' && clip.type !== 'audio') || clip.disabled) continue
       const c = clip as VideoClip | AudioClip
       const asset = project.assets.find((a) => a.id === c.assetId)
       if (!asset?.hasAudio || c.volume <= 0) continue

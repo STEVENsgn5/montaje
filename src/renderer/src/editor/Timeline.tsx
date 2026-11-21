@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Eye, EyeOff, Lock, Magnet, MousePointer2, Scissors, Trash2, Unlock, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeftToLine, ArrowRightToLine, CopyPlus, Crosshair, Expand, Eye, EyeOff, Lock, Magnet, MousePointer2, Redo2, Scissors, Trash2, Undo2, Unlock, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react'
 import { AGENT_ROLES } from '@shared/presets'
-import { clipEnd, fmtTime, projectDuration } from '@shared/timeline'
+import { clipEnd, fmtTime, mainTrack, projectDuration } from '@shared/timeline'
 import type { Clip, Project, Track, VideoClip } from '@shared/types'
 import { mediaUrl } from '../engine/compositor'
 import { player } from '../engine/player'
 import { rpc, useApp } from '../store'
+import { timelineActions } from './shortcuts'
 
 interface Visual { thumbs?: { img: HTMLImageElement; every: number; cols: number; w: number; h: number; count: number }; peaks?: Uint8Array }
 const visuals = new Map<string, Promise<Visual>>()
 
-function loadVisual(projectId: string, assetId: string, ready: boolean): Promise<Visual> {
-  const key = `${assetId}:${ready}`
+function loadVisual(projectId: string, assetId: string, ready: boolean, path: string): Promise<Visual> {
+  // La ruta va en la clave: una escena que se vuelve a grabar trae miniaturas nuevas.
+  const key = `${assetId}:${ready}:${path}`
   let cached = visuals.get(key)
   if (!cached) {
     cached = (async () => {
@@ -45,7 +47,7 @@ function ClipVisual({ clip, width, height, project }: { clip: VideoClip | Extrac
     const H = Math.ceil(height * dpr)
     canvas.width = W
     canvas.height = H
-    void loadVisual(project.id, asset.id, ready).then((v) => {
+    void loadVisual(project.id, asset.id, ready, asset.path).then((v) => {
       if (!alive) return
       const ctx = canvas.getContext('2d')!
       ctx.clearRect(0, 0, W, H)
@@ -64,7 +66,7 @@ function ClipVisual({ clip, width, height, project }: { clip: VideoClip | Extrac
       if (v.peaks) {
         const top = stripH
         const areaH = H - top
-        ctx.fillStyle = isVideo ? 'rgba(160,220,255,0.75)' : 'rgba(180,255,200,0.85)'
+        ctx.fillStyle = isVideo ? 'rgba(140,175,255,0.8)' : 'rgba(170,205,255,0.85)'
         const perPx = ((clip.duration * clip.speed) / W) * 50
         for (let x = 0; x < W; x++) {
           const a = Math.floor(clip.in * 50 + x * perPx)
@@ -77,7 +79,7 @@ function ClipVisual({ clip, width, height, project }: { clip: VideoClip | Extrac
       }
     })
     return () => { alive = false }
-  }, [asset, clip.in, clip.duration, clip.speed, clip.volume, clip.type, width, height, project.id, ready])
+  }, [asset, clip.in, clip.duration, clip.speed, clip.volume, clip.type, width, height, project.id, ready, asset?.path])
   return <canvas ref={ref} className="clip-canvas" style={{ width: '100%', height: '100%' }} />
 }
 
@@ -87,11 +89,11 @@ interface Drag { clipId: string; mode: 'move' | 'left' | 'right'; start: number;
 
 export function Timeline() {
   const project = useApp((s) => s.project)!
-  const { selection, tool, set, edit, conversation } = useApp()
+  const { selected, tool, set, select, edit, conversation, magnet, snap } = useApp()
   const [pps, setPps] = useState(40)
-  const [snap, setSnap] = useState(true)
   const [drag, setDrag] = useState<Drag | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const headsRef = useRef<HTMLDivElement>(null)
   const playheadRef = useRef<HTMLDivElement>(null)
   const autoFit = useRef(true)
   const active = conversation?.runs.some((r) => r.status === 'running')
@@ -99,13 +101,24 @@ export function Timeline() {
   const duration = projectDuration(project)
   const totalW = Math.max((duration + 20) * pps, 800)
   const rows = useMemo(() => [...project.tracks].reverse(), [project.tracks])
+  const mainId = mainTrack(project)?.id
+
+  const fitZoom = () => {
+    const el = scrollRef.current
+    if (!el || duration <= 0) return
+    setPps(Math.max(4, Math.min(120, (el.clientWidth - 40) / (duration * 1.08))))
+  }
 
   // Ajusta el zoom al contenido hasta que el usuario lo cambie.
   useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el || !autoFit.current || duration <= 0) return
-    setPps(Math.max(4, Math.min(120, (el.clientWidth - 150) / (duration * 1.08))))
+    if (autoFit.current) fitZoom()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duration])
+
+  useEffect(() => {
+    timelineActions.zoom = (factor) => { autoFit.current = false; setPps((v) => Math.max(2, Math.min(400, v * factor))) }
+    timelineActions.fit = () => { autoFit.current = true; fitZoom() }
+  })
 
   useEffect(() => {
     const paint = (t: number) => {
@@ -113,7 +126,7 @@ export function Timeline() {
       const el = scrollRef.current
       if (el && player.playing) {
         const x = t * pps
-        if (x > el.scrollLeft + el.clientWidth - 180) el.scrollLeft = x - 200
+        if (x > el.scrollLeft + el.clientWidth - 180 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 200)
       }
     }
     paint(player.time)
@@ -139,7 +152,7 @@ export function Timeline() {
   }
 
   const snapTime = (t: number, ignore: string): number => {
-    if (!snap) return t
+    if (!useApp.getState().snap) return t
     const threshold = 8 / pps
     const points = [0, player.time]
     for (const tr of project.tracks) for (const c of tr.clips) if (c.id !== ignore) points.push(c.start, clipEnd(c))
@@ -168,16 +181,24 @@ export function Timeline() {
       void edit([{ op: 'split_clip', args: { time: timeAt(e.clientX), clipId: clip.id } }], 'Dividir clip')
       return
     }
-    set({ selection: clip.id })
+    const current = useApp.getState()
+    if (e.metaKey || e.shiftKey) {
+      // ⌘ o ⇧ suman o quitan clips de la selección, como en CapCut.
+      const ids = current.selected.includes(clip.id) ? current.selected.filter((id) => id !== clip.id) : [...current.selected, clip.id]
+      select(ids, current.selected.includes(clip.id) ? ids.at(-1) ?? null : clip.id)
+      return
+    }
+    if (!current.selected.includes(clip.id)) select([clip.id], clip.id)
+    else select(current.selected, clip.id)
+    if (!active) set({ rightTab: 'inspector' })
     const originX = e.clientX
     const startTime = clip.start
     const endTime = clipEnd(clip)
-    const originTrack = track.id
-    let current: Drag = { clipId: clip.id, mode, start: startTime, end: endTime, trackId: originTrack, moved: false }
+    let state: Drag = { clipId: clip.id, mode, start: startTime, end: endTime, trackId: track.id, moved: false }
     const move = (ev: PointerEvent) => {
       const delta = (ev.clientX - originX) / pps
-      if (!current.moved && Math.abs(ev.clientX - originX) < 3) return
-      let next = { ...current, moved: true }
+      if (!state.moved && Math.abs(ev.clientX - originX) < 3) return
+      let next = { ...state, moved: true }
       if (mode === 'move') {
         let s = Math.max(0, startTime + delta)
         const snappedStart = snapTime(s, clip.id)
@@ -196,16 +217,16 @@ export function Timeline() {
       } else {
         next.end = Math.max(startTime + 0.05, snapTime(endTime + delta, clip.id))
       }
-      current = next
+      state = next
       setDrag(next)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       setDrag(null)
-      if (!current.moved) return
-      if (mode === 'move') void edit([{ op: 'move_clip', args: { clipId: clip.id, start: current.start, trackId: current.trackId } }], 'Mover clip')
-      else void edit([{ op: 'trim_clip', args: { clipId: clip.id, start: current.start, end: current.end } }], 'Recortar clip')
+      if (!state.moved) return
+      if (mode === 'move') void edit([{ op: 'move_clip', args: { clipId: clip.id, start: state.start, trackId: state.trackId } }], 'Mover clip')
+      else void edit([{ op: 'trim_clip', args: { clipId: clip.id, start: state.start, end: state.end } }], 'Recortar clip')
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -221,52 +242,69 @@ export function Timeline() {
     void edit([{ op: 'add_clip', args: { assetId, start: timeAt(e.clientX), ...(fits ? { trackId: track.id } : {}) } }], `Añadir ${asset?.name ?? 'clip'}`)
   }
 
+  const keyAction = (key: string, init: KeyboardEventInit = {}) => () => window.dispatchEvent(new KeyboardEvent('keydown', { key, ...init }))
+
   const step = pps > 120 ? 1 : pps > 50 ? 2 : pps > 20 ? 5 : pps > 8 ? 15 : pps > 3 ? 30 : 60
   const ticks = useMemo(() => Array.from({ length: Math.ceil(totalW / pps / step) + 1 }, (_, i) => i * step), [totalW, pps, step])
+  const zoomValue = Math.log(pps / 2) / Math.log(200)
 
   return (
     <div className={`timeline ${tool === 'blade' ? 'blade' : ''}`}>
       <div className="tl-toolbar">
-        <div className="segmented small">
-          <button className={tool === 'select' ? 'on' : ''} onClick={() => set({ tool: 'select' })} title="Seleccionar (V)" aria-label="Seleccionar"><MousePointer2 size={13} /></button>
-          <button className={tool === 'blade' ? 'on' : ''} onClick={() => set({ tool: 'blade' })} title="Cortar (B)" aria-label="Cortar"><Scissors size={13} /></button>
+        <div className="segmented small" role="group" aria-label="Herramienta">
+          <button className={tool === 'select' ? 'on' : ''} onClick={() => set({ tool: 'select' })} title="Modo selección (A)" aria-label="Modo selección"><MousePointer2 size={13} /></button>
+          <button className={tool === 'blade' ? 'on' : ''} onClick={() => set({ tool: 'blade' })} title="Modo corte (B)" aria-label="Modo corte"><Scissors size={13} /></button>
         </div>
-        <button className={`icon-btn ${snap ? 'on' : ''}`} onClick={() => setSnap(!snap)} title="Imán" aria-label="Imán"><Magnet size={14} /></button>
-        <button className="icon-btn" disabled={!selection} title="Borrar selección" aria-label="Borrar selección" onClick={() => { if (selection) { void edit([{ op: 'delete_clips', args: { clipIds: [selection] } }], 'Borrar clip'); set({ selection: null }) } }}><Trash2 size={14} /></button>
+        <span className="tl-sep" />
+        <button className="icon-btn" onClick={() => void rpc('projects.undo', project.id)} title="Deshacer (⌘Z)" aria-label="Deshacer"><Undo2 size={14} /></button>
+        <button className="icon-btn" onClick={() => void rpc('projects.redo', project.id)} title="Rehacer (⇧⌘Z)" aria-label="Rehacer"><Redo2 size={14} /></button>
+        <span className="tl-sep" />
+        <button className="icon-btn" onClick={keyAction('b', { metaKey: true })} title="Dividir (⌘B)" aria-label="Dividir"><Scissors size={14} /></button>
+        <button className="icon-btn" onClick={keyAction('q')} title="Borrar a la izquierda (Q)" aria-label="Borrar a la izquierda"><ArrowLeftToLine size={14} /></button>
+        <button className="icon-btn" onClick={keyAction('w')} title="Borrar a la derecha (W)" aria-label="Borrar a la derecha"><ArrowRightToLine size={14} /></button>
+        <button className="icon-btn" disabled={!selected.length} onClick={keyAction('Delete')} title="Borrar (Supr)" aria-label="Borrar selección"><Trash2 size={14} /></button>
+        <button className="icon-btn" disabled={!selected.length} onClick={keyAction('d', { metaKey: true })} title="Duplicar (⌘D)" aria-label="Duplicar"><CopyPlus size={14} /></button>
         <span className="grow" />
         {active && <span className="tl-live"><i /> Claude está editando</span>}
-        <span className="tl-duration">{fmtTime(duration)}</span>
-        <button className="icon-btn" onClick={() => { autoFit.current = false; setPps((v) => Math.max(2, v / 1.4)) }} aria-label="Alejar"><ZoomOut size={14} /></button>
-        <button className="icon-btn" onClick={() => { autoFit.current = false; setPps((v) => Math.min(400, v * 1.4)) }} aria-label="Acercar"><ZoomIn size={14} /></button>
+        <button className={`icon-btn ${magnet ? 'on' : ''}`} onClick={() => set({ magnet: !magnet })} title="Imán de la pista principal (P)" aria-label="Imán de la pista principal" aria-pressed={magnet}><Magnet size={14} /></button>
+        <button className={`icon-btn ${snap ? 'on' : ''}`} onClick={() => set({ snap: !snap })} title="Ajuste automático (N)" aria-label="Ajuste automático" aria-pressed={snap}><Crosshair size={14} /></button>
+        <span className="tl-sep" />
+        <button className="icon-btn" onClick={() => timelineActions.zoom(1 / 1.4)} title="Alejar (⌘-)" aria-label="Alejar"><ZoomOut size={14} /></button>
+        <input className="tl-zoom" type="range" min={0} max={1} step={0.01} value={zoomValue} aria-label="Zoom de la línea de tiempo"
+          style={{ '--p': `${zoomValue * 100}%` } as React.CSSProperties}
+          onChange={(e) => { autoFit.current = false; setPps(2 * Math.pow(200, +e.target.value)) }} />
+        <button className="icon-btn" onClick={() => timelineActions.zoom(1.4)} title="Acercar (⌘+)" aria-label="Acercar"><ZoomIn size={14} /></button>
+        <button className="icon-btn" onClick={() => timelineActions.fit()} title="Ajustar a la ventana (⇧Z)" aria-label="Ajustar a la ventana"><Expand size={14} /></button>
       </div>
       <div className="tl-body">
-        <div className="tl-heads">
-          <div className="tl-ruler-spacer" />
+        <div className="tl-heads" ref={headsRef}>
+          <div className="tl-ruler-spacer"><span>{fmtTime(duration)}</span></div>
           {rows.map((t) => (
-            <div key={t.id} className="tl-head" style={{ height: ROW_HEIGHT[t.kind] }}>
-              <span title={t.name}>{t.name}</span>
+            <div key={t.id} className={`tl-head ${t.id === mainId ? 'main' : ''}`} style={{ height: ROW_HEIGHT[t.kind] }}>
+              <span title={t.name}>{t.id === mainId ? 'Principal' : t.name}</span>
               <div className="tl-head-actions">
                 {t.kind === 'audio' || t.kind === 'video' ? (
-                  <button aria-label={t.muted ? 'Activar audio' : 'Silenciar'} onClick={() => void edit([{ op: 'update_track', args: { trackId: t.id, muted: !t.muted } }], 'Silenciar pista')}>{t.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}</button>
+                  <button aria-label={t.muted ? 'Activar audio' : 'Silenciar'} title={t.muted ? 'Activar audio' : 'Silenciar'} onClick={() => void edit([{ op: 'update_track', args: { trackId: t.id, muted: !t.muted } }], 'Silenciar pista')}>{t.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}</button>
                 ) : null}
-                {t.kind !== 'audio' && <button aria-label={t.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => void edit([{ op: 'update_track', args: { trackId: t.id, hidden: !t.hidden } }], 'Ocultar pista')}>{t.hidden ? <EyeOff size={12} /> : <Eye size={12} />}</button>}
-                <button aria-label={t.locked ? 'Desbloquear' : 'Bloquear'} onClick={() => void edit([{ op: 'update_track', args: { trackId: t.id, locked: !t.locked } }], 'Bloquear pista')}>{t.locked ? <Lock size={12} /> : <Unlock size={12} />}</button>
+                {t.kind !== 'audio' && <button aria-label={t.hidden ? 'Mostrar' : 'Ocultar'} title={t.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => void edit([{ op: 'update_track', args: { trackId: t.id, hidden: !t.hidden } }], 'Ocultar pista')}>{t.hidden ? <EyeOff size={12} /> : <Eye size={12} />}</button>}
+                <button aria-label={t.locked ? 'Desbloquear' : 'Bloquear'} title={t.locked ? 'Desbloquear' : 'Bloquear'} onClick={() => void edit([{ op: 'update_track', args: { trackId: t.id, locked: !t.locked } }], 'Bloquear pista')}>{t.locked ? <Lock size={12} /> : <Unlock size={12} />}</button>
               </div>
             </div>
           ))}
         </div>
-        <div className="tl-scroll" ref={scrollRef} onPointerDown={(e) => { if (e.target === e.currentTarget) set({ selection: null }) }}>
+        {/* Los nombres de pista siguen el desplazamiento vertical de las filas. */}
+        <div className="tl-scroll" ref={scrollRef} onScroll={(e) => { if (headsRef.current) headsRef.current.scrollTop = e.currentTarget.scrollTop }} onPointerDown={(e) => { if (e.target === e.currentTarget) select([]) }}>
           <div className="tl-canvas" style={{ width: totalW }}>
             <div className="tl-ruler" onPointerDown={beginScrub}>
               {ticks.map((t) => <span key={t} style={{ left: t * pps }}>{fmtTime(t).slice(0, 5)}</span>)}
             </div>
             {rows.map((track) => (
-              <div key={track.id} className={`tl-row ${track.kind} ${track.locked ? 'locked' : ''} ${track.hidden ? 'hidden-track' : ''}`} data-track={track.id} style={{ height: ROW_HEIGHT[track.kind] }}
-                onPointerDown={(e) => { if (e.target === e.currentTarget) { set({ selection: null }); if (tool === 'select') beginScrub(e) } }}
+              <div key={track.id} className={`tl-row ${track.kind} ${track.id === mainId ? 'main' : ''} ${track.locked ? 'locked' : ''} ${track.hidden ? 'hidden-track' : ''}`} data-track={track.id} style={{ height: ROW_HEIGHT[track.kind] }}
+                onPointerDown={(e) => { if (e.target === e.currentTarget) { select([]); if (tool === 'select') beginScrub(e) } }}
                 onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-montaje-asset')) e.preventDefault() }} onDrop={(e) => dropOnRow(e, track)}>
                 {track.clips.map((clip) => {
                   if (drag?.clipId === clip.id && drag.trackId !== track.id) return null
-                  return <ClipView key={clip.id} clip={clip} track={track} project={project} pps={pps} selected={selection === clip.id} drag={drag?.clipId === clip.id ? drag : null} height={ROW_HEIGHT[track.kind]} onBegin={beginClip} />
+                  return <ClipView key={clip.id} clip={clip} track={track} project={project} pps={pps} selected={selected.includes(clip.id)} drag={drag?.clipId === clip.id ? drag : null} height={ROW_HEIGHT[track.kind]} onBegin={beginClip} />
                 })}
                 {drag && drag.trackId === track.id && !track.clips.some((c) => c.id === drag.clipId) && (() => {
                   const clip = project.tracks.flatMap((t) => t.clips).find((c) => c.id === drag.clipId)
@@ -289,7 +327,7 @@ function ClipView({ clip, track, project, pps, selected, drag, height, onBegin }
   const authorRole = Object.entries(AGENT_ROLES).find(([, v]) => v.name === clip.author)
   const isMedia = clip.type === 'video' || clip.type === 'audio'
   return (
-    <div className={`tl-clip ${clip.type} ${selected ? 'selected' : ''} ${drag ? 'dragging' : ''}`} style={{ left: start * pps, width }} onPointerDown={(e) => onBegin(e, clip, track, 'move')} title={clip.label}>
+    <div className={`tl-clip ${clip.type} ${selected ? 'selected' : ''} ${drag ? 'dragging' : ''} ${clip.disabled ? 'disabled' : ''}`} style={{ left: start * pps, width }} onPointerDown={(e) => onBegin(e, clip, track, 'move')} title={clip.disabled ? `${clip.label ?? clip.type} (desactivado)` : clip.label}>
       {isMedia && <ClipVisual clip={clip as VideoClip} width={(clip.duration) * pps} height={height - 2} project={project} />}
       {width > 34 && (
         <span className="clip-label">

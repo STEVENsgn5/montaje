@@ -52,5 +52,6 @@ export const AGENT_ROLES: Record<string, { name: string; summary: string; color:
   subtitulos: { name: 'Subtítulos', summary: 'Subtítulos palabra por palabra', color: '#FFD60A' },
   graficos: { name: 'Gráficos', summary: 'Títulos e imágenes generadas', color: '#FF375F' },
   sonido: { name: 'Sonido', summary: 'Volumen y música', color: '#30D158' },
+  animador: { name: 'Animador', summary: 'Programa y graba escenas animadas', color: '#5E5CE6' },
   calidad: { name: 'Calidad', summary: 'Revisa el resultado', color: '#AC8E68' }
 }

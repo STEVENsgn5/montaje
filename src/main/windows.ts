@@ -29,7 +29,7 @@ export function createMainWindow(): BrowserWindow {
     height: 920,
     minWidth: 1120,
     minHeight: 680,
-    title: 'Montaje',
+    title: 'RawCut',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 15 },
     vibrancy: 'sidebar',
@@ -125,7 +125,7 @@ function refreshStatus() {
   tray.setContextMenu(Menu.buildFromTemplate([
     ...lines,
     { type: 'separator' },
-    { label: 'Abrir Montaje', click: restoreFromBackground },
+    { label: 'Abrir RawCut', click: restoreFromBackground },
     { label: 'Mostrar mini ventana', click: showMini },
     { type: 'separator' },
     { label: 'Salir', role: 'quit' }
@@ -136,7 +136,7 @@ export function createTray() {
   const image = nativeImage.createFromPath(resourcePath('trayTemplate.png'))
   image.setTemplateImage(true)
   tray = new Tray(image)
-  tray.setToolTip('Montaje')
+  tray.setToolTip('RawCut')
   refreshStatus()
   onRunsChanged(refreshStatus)
   onJobsChanged(refreshStatus)

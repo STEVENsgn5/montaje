@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="anim://kit/explicativo-3d/kit.css">
+<script src="anim://runtime/gsap.min.js"></script>
+<script src="anim://runtime/rawcut.js"></script>
+<script type="importmap">{ "imports": { "three": "anim://runtime/three/three.module.js" } }</script>
+</head>
+<body>
+<div class="overlay">
+  <div>
+    <p class="kicker" id="kicker">Inteligencia artificial</p>
+    <h1 class="title" id="title">Así es una<br><span class="hl">red neuronal</span></h1>
+  </div>
+  <p class="text" id="sub">Capas de neuronas conectadas entre sí</p>
+</div>
+<script type="module">
+  import { setup, network, ease, words } from 'anim://kit/explicativo-3d/kit.js'
+  const world = setup()
+  const net = network(world)
+  // Las neuronas aparecen capa por capa y la red gira despacio.
+  world.update((t) => {
+    net.group.rotation.y = (RawCut.aspect === 'tall' ? -0.3 : -0.6) + t * 0.18
+    net.group.rotation.x = 0.18 + Math.sin(t * 0.6) * 0.05
+    for (const layer of net.layers) for (const node of layer) {
+      const s = ease.out(ease.between(t, 0.3 + node.userData.layer * 0.35, 0.9 + node.userData.layer * 0.35))
+      node.scale.setScalar(Math.max(0.001, s))
+    }
+    for (const e of net.edges) e.mesh.material.opacity = (0.12 + e.mesh.userData.weight * 0.3) * ease.between(t, 1.6, 2.4)
+    world.camera.position.z = (RawCut.aspect === 'tall' ? 20.3 : 14) - ease.inOut(ease.between(t, 0, 5)) * 1.6
+  })
+  RawCut.setDuration(5.2)
+  const tl = RawCut.timeline(gsap.timeline())
+  tl.from('#kicker', { y: 40, opacity: 0, duration: 0.6, ease: 'power3.out' }, 0.2)
+  tl.from(words(document.getElementById('title')), { y: 60, opacity: 0, duration: 0.6, ease: 'back.out(1.8)', stagger: 0.1 }, 0.4)
+  tl.from('#sub', { y: 40, opacity: 0, duration: 0.6, ease: 'power3.out' }, 2.4)
+</script>
+</body>
+</html>

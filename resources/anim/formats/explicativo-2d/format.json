@@ -1,0 +1,36 @@
+{
+  "id": "explicativo-2d",
+  "name": "Explicativo 2D",
+  "category": "2D",
+  "description": "Infografía animada con íconos, flechas y colores planos. Ideal para explicar un proceso paso a paso.",
+  "accent": "#4d7cff",
+  "formats": [
+    "reel",
+    "short",
+    "youtube",
+    "square"
+  ],
+  "tags": [
+    "Íconos",
+    "Pasos",
+    "Datos"
+  ],
+  "template": [
+    {
+      "id": "s1",
+      "title": "Pregunta",
+      "narration": "¿Cómo aprende una inteligencia artificial? Te lo explico en menos de un minuto."
+    },
+    {
+      "id": "s2",
+      "title": "Tres pasos",
+      "narration": "Primero recibe muchísimos datos. Luego encuentra patrones. Y con eso da respuestas."
+    },
+    {
+      "id": "s3",
+      "title": "Ejemplo",
+      "narration": "Por ejemplo, necesita miles de fotos para reconocer un gato. Más ejemplos, mejores predicciones."
+    }
+  ],
+  "posterAt": 3.2
+}

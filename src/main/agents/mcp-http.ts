@@ -11,14 +11,14 @@ let httpServer: Server | null = null
 const context = (): ToolContext => ({
   projectId: () => {
     const id = getActiveProjectId()
-    if (!id) throw new Error('No hay ningún proyecto abierto en Montaje. Abre uno e intenta de nuevo.')
+    if (!id) throw new Error('No hay ningún proyecto abierto en RawCut. Abre uno e intenta de nuevo.')
     return id
   },
   author: () => 'Claude externo'
 })
 
 function buildServer(): McpServer {
-  const server = new McpServer({ name: 'montaje', version: '0.1.0' })
+  const server = new McpServer({ name: 'rawcut', version: '0.1.0' })
   for (const def of TOOLS) {
     server.registerTool(def.name, { description: def.description, inputSchema: def.shape, annotations: { readOnlyHint: !!def.readOnly } }, (async (args: any) => runTool(def, args, context())) as any)
   }

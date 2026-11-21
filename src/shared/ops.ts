@@ -435,6 +435,84 @@ export const ops: Record<string, Op> = {
     if (!n) throw new Error(`No aparece "${a.find}" en los subtítulos`)
   },
 
+  paste_clips(p, a, ctx) {
+    // Pega clips copiados conservando su separación; si su pista está ocupada, busca o crea otra.
+    const clips = a.clips as (Clip & { trackId?: string })[]
+    if (!clips.length) return
+    const first = Math.min(...clips.map((c) => c.start))
+    for (const raw of clips) {
+      const { trackId: from, ...rest } = JSON.parse(JSON.stringify(raw)) as Clip & { trackId?: string }
+      const clip = rest as Clip
+      if ((clip.type === 'video' || clip.type === 'audio' || clip.type === 'image') && !p.assets.some((x) => x.id === (clip as VideoClip).assetId)) {
+        throw new Error('El clip copiado usa un medio que no está en este proyecto')
+      }
+      clip.id = ctx.id()
+      clip.start = Math.max(0, a.start + (raw.start - first))
+      clip.author = ctx.author
+      const kind: Track['kind'] = clip.type === 'audio' ? 'audio' : clip.type === 'text' || clip.type === 'captions' ? 'text' : 'video'
+      let track = p.tracks.find((t) => t.id === from && t.kind === kind && !t.locked && freeSpace(t, clip.start, clip.duration))
+        ?? p.tracks.find((t) => t.kind === kind && !t.locked && freeSpace(t, clip.start, clip.duration))
+      if (!track) {
+        track = { id: ctx.id(), kind, name: kind === 'audio' ? 'Audio' : kind === 'text' ? 'Texto' : 'Video', clips: [] }
+        p.tracks.push(track)
+      }
+      track.clips.push(clip)
+      track.clips.sort((x, y) => x.start - y.start)
+      ctxLast.id = clip.id
+    }
+  },
+
+  set_animation(p, a) {
+    p.animation = { formatId: a.formatId, voice: !!a.voice, scenes: p.animation?.scenes ?? [] }
+    p.recipe.animFormatId = a.formatId
+  },
+
+  upsert_scene(p, a) {
+    if (!p.animation) throw new Error('Este proyecto no es un video animado')
+    const list = p.animation.scenes
+    const i = list.findIndex((s) => s.id === a.scene.id)
+    if (i >= 0) list[i] = { ...list[i], ...a.scene, updatedAt: Date.now() }
+    else list.splice(Math.max(0, Math.min(a.index ?? list.length, list.length)), 0, { status: 'draft', ...a.scene, updatedAt: Date.now() })
+  },
+
+  remove_scene(p, a) {
+    if (!p.animation) return
+    p.animation.scenes = p.animation.scenes.filter((s) => s.id !== a.sceneId)
+  },
+
+  reorder_scenes(p, a) {
+    if (!p.animation) return
+    const order: string[] = a.order
+    const byId = new Map(p.animation.scenes.map((s) => [s.id, s]))
+    const unknown = order.filter((id) => !byId.has(id))
+    if (unknown.length) throw new Error(`No existen las escenas ${unknown.join(', ')}`)
+    p.animation.scenes = [...order.map((id) => byId.get(id)!), ...p.animation.scenes.filter((s) => !order.includes(s.id))]
+  },
+
+  assemble_animation(p, _a, ctx) {
+    // Arma la pista principal con las escenas en orden y la voz alineada con cada una.
+    if (!p.animation) throw new Error('Este proyecto no es un video animado')
+    const main = firstTrack(p, 'video', ctx, 'Principal')
+    let voice = p.tracks.find((t) => t.kind === 'audio' && t.name === 'Voz')
+    if (p.animation.voice && !voice) {
+      voice = { id: ctx.id(), kind: 'audio', name: 'Voz', clips: [] }
+      p.tracks.push(voice)
+    }
+    main.clips = []
+    if (voice) voice.clips = []
+    let t = 0
+    for (const scene of p.animation.scenes) {
+      const asset = p.assets.find((x) => x.id === scene.assetId)
+      if (!asset || scene.status !== 'ready') continue
+      main.clips.push({ ...newVideoClip(p, asset.id, t, 0, asset.duration, ctx), label: scene.title })
+      const voiceAsset = p.assets.find((x) => x.id === scene.voiceAssetId)
+      if (voice && voiceAsset) {
+        voice.clips.push({ id: ctx.id(), type: 'audio', assetId: voiceAsset.id, start: t + 0.15, duration: Math.min(voiceAsset.duration, asset.duration - 0.15), in: 0, speed: 1, volume: 1, author: ctx.author, label: `Voz: ${scene.title}` })
+      }
+      t += asset.duration
+    }
+  },
+
   add_asset(p, a) { p.assets.push(a.asset); if (!p.coverAssetId && a.asset.kind !== 'audio') p.coverAssetId = a.asset.id },
 
   update_asset(p, a) {

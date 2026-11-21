@@ -1,0 +1,59 @@
+@font-face { font-family: "Montserrat"; src: url("anim://runtime/fonts/montserrat.woff2") format("woff2"); font-weight: 100 900; }
+
+:root {
+  --bg1: #0c1230;
+  --bg2: #1d2d74;
+  --ink: #ffffff;
+  --muted: rgba(255, 255, 255, 0.72);
+  --c1: #4d7cff;
+  --c2: #ffb703;
+  --c3: #ff5d8f;
+  --c4: #2ee6a6;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body {
+  font-family: "Montserrat", system-ui, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(120% 90% at 50% 0%, var(--bg2), var(--bg1) 72%);
+}
+
+/* Fondo de puntos y formas decorativas */
+.grid { position: absolute; inset: 0; background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1.6px, transparent 1.6px); background-size: calc(var(--u) * 4) calc(var(--u) * 4); }
+.shapes { position: absolute; inset: 0; pointer-events: none; }
+.shape { position: absolute; border-radius: 50%; opacity: 0.55; }
+
+.stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 5); padding: calc(var(--u) * 8); text-align: center; }
+.kicker { font-size: calc(var(--u) * 3.4); font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--c2); }
+.title { font-size: calc(var(--u) * 9.5); font-weight: 900; line-height: 1.02; letter-spacing: -0.02em; }
+.title .hl { color: var(--c2); }
+.text { font-size: calc(var(--u) * 4.4); font-weight: 600; line-height: 1.28; color: var(--muted); max-width: calc(var(--u) * 82); }
+.w { display: inline-block; white-space: pre; }
+
+.row { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3.5); }
+[data-aspect="tall"] .row.flow { flex-direction: column; gap: calc(var(--u) * 2); }
+.node { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.8); }
+[data-aspect="tall"] .row.flow .node { flex-direction: row; gap: calc(var(--u) * 4); min-width: calc(var(--u) * 62); }
+.bubble {
+  width: calc(var(--u) * 19); height: calc(var(--u) * 19); border-radius: 50%;
+  display: grid; place-items: center; font-size: calc(var(--u) * 9);
+  background: var(--c1);
+  box-shadow: 0 calc(var(--u) * 1.4) calc(var(--u) * 4) rgba(0, 0, 0, 0.35), inset 0 calc(var(--u) * -1.2) 0 rgba(0, 0, 0, 0.18);
+}
+.bubble.c2 { background: var(--c2); }
+.bubble.c3 { background: var(--c3); }
+.bubble.c4 { background: var(--c4); }
+.label { font-size: calc(var(--u) * 4.2); font-weight: 800; }
+.arrow { width: calc(var(--u) * 11); height: calc(var(--u) * 6); overflow: visible; flex: none; }
+.arrow path { fill: none; stroke: #ffffff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+/* En vertical sobra alto: todo un poco más grande. */
+[data-aspect="tall"] .bubble { width: calc(var(--u) * 23); height: calc(var(--u) * 23); font-size: calc(var(--u) * 11); }
+[data-aspect="tall"] .label { font-size: calc(var(--u) * 5.4); }
+[data-aspect="tall"] .title { font-size: calc(var(--u) * 10.5); }
+[data-aspect="tall"] .row.flow .arrow { transform: rotate(90deg); }
+
+.card { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: calc(var(--u) * 3.5); padding: calc(var(--u) * 4) calc(var(--u) * 5); }
+.stat { font-size: calc(var(--u) * 15); font-weight: 900; line-height: 1; color: var(--c4); font-variant-numeric: tabular-nums; }
+.meter { width: calc(var(--u) * 70); height: calc(var(--u) * 4); border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--c1), var(--c4)); transform-origin: left center; }

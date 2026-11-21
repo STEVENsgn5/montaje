@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Upload, Wand2 } from 'lucide-react'
+import { Clapperboard, Sparkles, Upload, Wand2 } from 'lucide-react'
 import { FORMATS } from '@shared/presets'
 import type { Project, SavedRecipe } from '@shared/types'
 import { rpc, useApp } from '../store'
-import { Field, Sheet, Toggle } from '../ui/kit'
-import { StyleCover } from '../ui/StylePreview'
+import { Field, Segmented, Sheet, Toggle } from '../ui/kit'
+import { AnimFormatCover, StyleCover } from '../ui/StylePreview'
 
 export function FormatTile({ format, active, onClick }: { format: (typeof FORMATS)[number]; active: boolean; onClick: () => void }) {
   const max = 44
@@ -18,7 +18,106 @@ export function FormatTile({ format, active, onClick }: { format: (typeof FORMAT
   )
 }
 
+const DURATIONS = [20, 30, 45, 60, 90]
+const ANIM_ASPECTS = [{ id: 'reel', label: 'Vertical 9:16' }, { id: 'youtube', label: 'Horizontal 16:9' }, { id: 'square', label: 'Cuadrado 1:1' }]
+
+/** Crear un video animado desde un formato: con Claude a partir de un tema, o desde la plantilla sin gastar tokens. */
+function AnimatedProjectSheet({ onClose, modeSwitch, initialFormat }: { onClose: () => void; modeSwitch: React.ReactNode; initialFormat?: string }) {
+  const { animFormats, brands, openProject, fail, settings, notify } = useApp()
+  const [formatId, setFormatId] = useState(initialFormat ?? animFormats[0]?.id)
+  const [topic, setTopic] = useState('')
+  const [duration, setDuration] = useState(30)
+  const [aspect, setAspect] = useState('reel')
+  const [voice, setVoice] = useState(true)
+  const [brandId, setBrandId] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
+  const format = animFormats.find((f) => f.id === formatId)
+
+  const create = async (withClaude: boolean) => {
+    if (!format) return
+    if (withClaude && !topic.trim()) return fail(new Error('Escribe de qué trata el video'))
+    setBusy(true)
+    try {
+      const name = topic.trim() ? topic.trim().replace(/[.?!¿¡]/g, '').slice(0, 48) : `${format.name} (plantilla)`
+      const project = await rpc<Project>('projects.create', name, { formatId: aspect, brandId })
+      await rpc('anim.setup', project.id, format.id, voice)
+      await openProject(project.id)
+      onClose()
+      if (withClaude) {
+        const prompt = `Crea un video animado con el formato «${format.name}» sobre: ${topic.trim()}\nDuración aproximada: ${duration} s.${voice ? ' Hay voz de borrador: la narración de cada escena se dice en voz alta.' : ' Sin voz: el texto en pantalla cuenta la historia.'}`
+        await rpc('agents.start', { projectId: project.id, prompt, planFirst: settings?.planFirst })
+      } else {
+        notify('Grabando las escenas de la plantilla…')
+        void rpc('anim.useTemplate', project.id, format.id, voice).then(() => notify('Plantilla lista: cámbiala con Claude o desde Escenas')).catch(fail)
+      }
+    } catch (err) {
+      fail(err)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet title="Nuevo proyecto" subtitle="Elige un formato animado: Claude escribe el guion y programa cada escena." onClose={onClose} wide
+      footer={<>
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <span className="grow" />
+        <button className="btn" disabled={busy || !format} onClick={() => void create(false)} title="Empieza con las escenas de ejemplo del formato, sin usar a Claude"><Clapperboard size={14} /> Usar la plantilla</button>
+        <button className="btn primary" disabled={busy || !format || !topic.trim()} onClick={() => void create(true)}><Wand2 size={14} /> Crear con Claude</button>
+      </>}>
+      {modeSwitch}
+      <div className="form-section">
+        <h4>Formato animado</h4>
+        <div className="anim-chooser">
+          {animFormats.map((f) => (
+            <button key={f.id} type="button" className={`style-tile ${formatId === f.id ? 'on' : ''}`} onClick={() => setFormatId(f.id)}>
+              <AnimFormatCover format={f} compact />
+              <strong>{f.name}</strong>
+              <small className="tile-detail">{f.tags.join(' · ')}</small>
+            </button>
+          ))}
+        </div>
+        {format && <p className="muted small-print">{format.description}</p>}
+      </div>
+      <Field label="¿De qué trata?">
+        <textarea rows={3} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Qué es un agente de IA y por qué le ahorra horas a un negocio" />
+      </Field>
+      <div className="row-2">
+        <div className="form-section">
+          <h4>Duración</h4>
+          <div className="pill-row">{DURATIONS.map((d) => <button key={d} type="button" className={`pill ${duration === d ? 'on' : ''}`} onClick={() => setDuration(d)}>{d} s</button>)}</div>
+        </div>
+        <div className="form-section">
+          <h4>Proporción</h4>
+          <div className="pill-row">{ANIM_ASPECTS.map((a) => <button key={a.id} type="button" className={`pill ${aspect === a.id ? 'on' : ''}`} onClick={() => setAspect(a.id)}>{a.label}</button>)}</div>
+        </div>
+      </div>
+      <Toggle checked={voice} onChange={setVoice} label="Voz de borrador" detail="La voz del Mac lee la narración para medir los tiempos. Luego la puedes reemplazar por la tuya." />
+      <div className="form-section">
+        <h4>Marca</h4>
+        <div className="pill-row">
+          <button type="button" className={`pill ${!brandId ? 'on' : ''}`} onClick={() => setBrandId(undefined)}>Sin marca</button>
+          {brands.map((b) => <button key={b.id} type="button" className={`pill ${brandId === b.id ? 'on' : ''}`} onClick={() => setBrandId(b.id)}>{b.name}</button>)}
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 export function NewProjectSheet({ onClose, recipe }: { onClose: () => void; recipe?: SavedRecipe }) {
+  const preset = useApp((s) => s.newProjectPreset)
+  const [mode, setMode] = useState<'edit' | 'anim'>(recipe ? 'edit' : preset?.mode ?? 'edit')
+  const close = () => { useApp.getState().set({ newProjectPreset: null }); onClose() }
+  const modeSwitch = (
+    <Segmented value={mode} onChange={setMode} options={[
+      { id: 'edit', label: <><Upload size={13} /> Editar mis videos</> },
+      { id: 'anim', label: <><Sparkles size={13} /> Crear un video animado</> }
+    ]} />
+  )
+  if (mode === 'anim') return <AnimatedProjectSheet onClose={close} modeSwitch={modeSwitch} initialFormat={preset?.animFormatId} />
+  return <EditProjectSheet onClose={close} recipe={recipe} modeSwitch={recipe ? null : modeSwitch} />
+}
+
+function EditProjectSheet({ onClose, recipe, modeSwitch }: { onClose: () => void; recipe?: SavedRecipe; modeSwitch: React.ReactNode }) {
   const { styles, brands, recipes, openProject, fail, settings } = useApp()
   const [name, setName] = useState('')
   const [formatId, setFormatId] = useState(recipe?.formatId ?? 'reel')
@@ -57,11 +156,12 @@ export function NewProjectSheet({ onClose, recipe }: { onClose: () => void; reci
   }
 
   return (
-    <Sheet title="Nuevo proyecto" subtitle="Elige dónde se publica, cómo se edita y para qué marca." onClose={onClose} wide
+    <Sheet title="Nuevo proyecto" subtitle="Trae tu material: elige dónde se publica, cómo se edita y para qué marca." onClose={onClose} wide
       footer={<>
         <button className="btn" onClick={onClose}>Cancelar</button>
         <button className="btn primary" disabled={busy} onClick={() => void create()}>{start && files.length ? <><Wand2 size={14} /> Crear y editar con Claude</> : 'Crear proyecto'}</button>
       </>}>
+      {modeSwitch}
       <div className={`dropzone ${dragging ? 'over' : ''} ${files.length ? 'has-files' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
         onDrop={(e) => {

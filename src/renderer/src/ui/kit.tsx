@@ -78,12 +78,13 @@ export function Picker({ label, icon, value, options, placeholder, onChange, up 
   )
 }
 
-export function Slider({ label, value, min, max, step, format, onInput, onCommit }: { label: string; value: number; min: number; max: number; step: number; format?: (v: number) => string; onInput: (v: number) => void; onCommit: (v: number) => void }) {
+export function Slider({ label, value, min, max, step, format, hint, onInput, onCommit }: { label: string; value: number; min: number; max: number; step: number; format?: (v: number) => string; hint?: string; onInput: (v: number) => void; onCommit: (v: number) => void }) {
   return (
     <label className="slider">
       <span className="slider-head"><span>{label}</span><output>{format ? format(value) : value.toFixed(2)}</output></span>
       <input type="range" min={min} max={max} step={step} value={value} style={{ '--p': `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
         onChange={(e) => onInput(+e.target.value)} onPointerUp={(e) => onCommit(+(e.target as HTMLInputElement).value)} onKeyUp={(e) => onCommit(+(e.target as HTMLInputElement).value)} />
+      {hint && <small className="field-hint">{hint}</small>}
     </label>
   )
 }

@@ -3,6 +3,7 @@ import { Download, Sparkles } from 'lucide-react'
 import { EXPORT_PRESETS } from '@shared/presets'
 import { projectDuration } from '@shared/timeline'
 import { rpc, useApp } from '../store'
+import { SHORTCUT_GROUPS } from './shortcuts'
 import { Field, Sheet } from '../ui/kit'
 
 export function ExportSheet({ onClose }: { onClose: () => void }) {
@@ -67,6 +68,26 @@ export function ImageSheet({ onClose }: { onClose: () => void }) {
       <Field label="Descripción"><textarea rows={4} autoFocus value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Fotografía de un escritorio con café al amanecer, luz cálida, sin texto" /></Field>
       <div className="pill-row">
         {['9:16', '4:5', '1:1', '16:9'].map((a) => <button key={a} className={`pill ${aspect === a ? 'on' : ''}`} onClick={() => setAspect(a)}>{a}</button>)}
+      </div>
+    </Sheet>
+  )
+}
+
+export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title="Atajos de teclado" subtitle="Siguen la distribución de CapCut para escritorio. ⌘/ abre esta lista." onClose={onClose} wide>
+      <div className="shortcut-grid">
+        {SHORTCUT_GROUPS.map((g) => (
+          <section key={g.title}>
+            <h4>{g.title}</h4>
+            {g.items.map((it) => (
+              <div key={it.keys} className="shortcut-row">
+                <span>{it.label}</span>
+                <kbd>{it.keys}</kbd>
+              </div>
+            ))}
+          </section>
+        ))}
       </div>
     </Sheet>
   )

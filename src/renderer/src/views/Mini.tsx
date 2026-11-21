@@ -71,7 +71,7 @@ export function Mini() {
       </div>
       <div className="mini-actions">
         {run && <button aria-label="Detener" title="Detener" onClick={() => void rpc('agents.stop', run.projectId)}><Square size={12} fill="currentColor" /></button>}
-        <button aria-label="Abrir Montaje" title="Abrir Montaje" onClick={() => void rpc('window.restore')}><Maximize2 size={13} /></button>
+        <button aria-label="Abrir RawCut" title="Abrir RawCut" onClick={() => void rpc('window.restore')}><Maximize2 size={13} /></button>
       </div>
     </div>
   )

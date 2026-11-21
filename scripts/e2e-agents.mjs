@@ -26,7 +26,7 @@ await win.evaluate(() => 0)
 await win.reload()
 await win.waitForSelector('.home')
 await win.waitForTimeout(400)
-await win.click('.project-card')
+await win.click('.project-card:not(.new-card)')
 await win.waitForSelector('.editor')
 
 const prompt = 'Haz un reel con este material: quita silencios y muletillas, deja solo una de las dos tomas repetidas (la mejor), adapta al formato y añade subtítulos. Sin imágenes generadas ni música.'

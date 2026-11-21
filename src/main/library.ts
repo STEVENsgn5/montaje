@@ -34,23 +34,33 @@ export function ensureLibrary() {
   attachBundledDemos()
 }
 
-/** Copia una sola vez los demos incluidos en la app. Si luego borras uno, no vuelve. */
+/**
+ * Copia los demos incluidos en la app y los actualiza cuando cambia su versión.
+ * Si borraste un demo, no vuelve: solo se reemplazan los que siguen en el estilo.
+ */
+const DEMOS_VERSION = 2
+
 function attachBundledDemos() {
-  const marker = join(dataDir(), 'library', '.demos-1')
+  const marker = join(dataDir(), 'library', `.demos-${DEMOS_VERSION}`)
+  const firstTime = !existsSync(join(dataDir(), 'library', '.demos-1'))
   const bundled = join(app.getAppPath(), 'resources', 'style-demos').replace('app.asar', 'app.asar.unpacked')
   const manifestFile = join(bundled, 'manifest.json')
   if (existsSync(marker) || !existsSync(manifestFile)) return
   const manifest: Record<string, Pick<StyleExample, 'title' | 'duration' | 'width' | 'height' | 'source'>> = JSON.parse(readFileSync(manifestFile, 'utf8'))
   for (const [styleId, meta] of Object.entries(manifest)) {
     const style = readStyle(styleId)
-    if (!style || style.examples?.some((e) => e.kind === 'demo')) continue
+    if (!style) continue
+    const current = style.examples?.find((e) => e.kind === 'demo' && e.file === `demo-${styleId}.mp4`)
+    if (!current && !firstTime) continue
     const dir = join(stylesDir(), styleId, 'examples')
     mkdirSync(dir, { recursive: true })
-    const example: StyleExample = { ...meta, id: shortId(), kind: 'demo', file: `demo-${styleId}.mp4`, poster: `demo-${styleId}.jpg`, addedAt: Date.now() }
+    const example: StyleExample = { ...meta, id: current?.id ?? shortId(), kind: 'demo', file: `demo-${styleId}.mp4`, poster: `demo-${styleId}.jpg`, addedAt: current?.addedAt ?? Date.now() }
     copyFileSync(join(bundled, `${styleId}.mp4`), join(dir, example.file))
     copyFileSync(join(bundled, `${styleId}.jpg`), join(dir, example.poster))
-    saveStyle({ ...style, examples: [...(style.examples ?? []), example] })
+    const others = (style.examples ?? []).filter((e) => e.id !== current?.id)
+    saveStyle({ ...style, examples: current ? (style.examples ?? []).map((e) => (e.id === current.id ? example : e)) : [...others, example] })
   }
+  writeFileSync(join(dataDir(), 'library', '.demos-1'), new Date().toISOString())
   writeFileSync(marker, new Date().toISOString())
 }
 

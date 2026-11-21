@@ -12,7 +12,7 @@ import { checkpoint, getProject, restore } from '../store'
 import { teamAgents } from './prompts'
 import { describeActivity, runTool, TOOLS, type ToolContext } from './tools'
 
-const SERVER = 'montaje'
+const SERVER = 'rawcut'
 const PREFIX = `mcp__${SERVER}__`
 
 const conversations = new Map<string, Conversation>()
@@ -116,7 +116,11 @@ export function startRun(opts: StartOptions): Run {
     ...process.env,
     CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '1',
     CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: '6',
-    CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: '1'
+    CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS: '1',
+    // Sin segundo plano: si el Director termina su turno, la corrida se cierra y cortaría a los agentes que siguen trabajando.
+    // En paralelo siguen pudiendo trabajar: varias llamadas a Agent en un mismo mensaje.
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1',
+    CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND: '1'
   }
   const apiKey = getSecret('anthropicKey')
   if (apiKey) env.ANTHROPIC_API_KEY = apiKey
@@ -146,6 +150,15 @@ export function startRun(opts: StartOptions): Run {
     }
   })
   state.q = q
+  // Con clave se cobra por uso; sin ella, la sesión de Claude Code dice si entra con un plan (Pro, Max…).
+  run.billing = apiKey ? 'api' : undefined
+  if (!apiKey) {
+    void q.accountInfo().then((info) => {
+      run.billing = info.subscriptionType ? 'plan' : 'api'
+      run.planName = info.subscriptionType
+      publish(c)
+    }).catch(() => { /* sin datos de cuenta, se muestra el costo tal cual */ })
+  }
 
   const finish = (status: Run['status'], message?: string) => {
     run.status = status
@@ -198,7 +211,7 @@ export function startRun(opts: StartOptions): Run {
               child.endedAt = Date.now()
               child.activity = block.is_error ? 'Se detuvo por un error' : 'Terminó'
               const text = Array.isArray(block.content) ? block.content.find((b: any) => b.type === 'text')?.text : block.content
-              if (typeof text === 'string' && text.trim()) pushEntry(c, { kind: 'text', id: shortId(), agent: child.role, text: text.replace(/agentId:[\s\S]*$/, '').trim().slice(0, 1500), at: Date.now() })
+              if (typeof text === 'string' && text.trim() && !/^Async agent launched/.test(text)) pushEntry(c, { kind: 'text', id: shortId(), agent: child.role, text: text.replace(/agentId:[\s\S]*$/, '').trim().slice(0, 1500), at: Date.now() })
             }
           }
           publish(c)
@@ -216,7 +229,7 @@ export function startRun(opts: StartOptions): Run {
           run.inputTokens = (msg.usage?.input_tokens ?? 0) + (msg.usage?.cache_read_input_tokens ?? 0) + (msg.usage?.cache_creation_input_tokens ?? 0)
           run.outputTokens = msg.usage?.output_tokens
           if (msg.subtype !== 'success') {
-            const reason = msg.subtype === 'error_max_budget_usd' ? `Se alcanzó el tope de US$${settings.maxBudgetUsd} de esta corrida. Puedes subirlo en Ajustes.` : msg.errors?.join(' ') || 'La corrida terminó con un error.'
+            const reason = msg.subtype === 'error_max_budget_usd' ? (run.billing === 'plan' ? `Se alcanzó el tope de esta corrida (el equivalente a US$${settings.maxBudgetUsd} de uso de tu plan). Puedes subirlo en Ajustes.` : `Se alcanzó el tope de US$${settings.maxBudgetUsd} de esta corrida. Puedes subirlo en Ajustes.`) : msg.errors?.join(' ') || 'La corrida terminó con un error.'
             return finish(msg.subtype === 'error_max_budget_usd' ? 'stopped' : 'error', reason)
           }
           return finish('done')

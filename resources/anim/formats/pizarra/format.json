@@ -1,0 +1,36 @@
+{
+  "id": "pizarra",
+  "name": "Pizarra",
+  "category": "2D",
+  "description": "Dibujos y letras a mano que se trazan en vivo sobre papel. Cercano y fácil de seguir: perfecto para enseñar.",
+  "accent": "#1f5bd8",
+  "formats": [
+    "reel",
+    "short",
+    "youtube",
+    "square"
+  ],
+  "tags": [
+    "A mano",
+    "Diagramas",
+    "Educativo"
+  ],
+  "template": [
+    {
+      "id": "s1",
+      "title": "Pregunta",
+      "narration": "¿Cómo aprende una inteligencia artificial? Vamos a dibujarlo."
+    },
+    {
+      "id": "s2",
+      "title": "El proceso",
+      "narration": "Le damos miles de ejemplos. El modelo busca patrones. Y con eso predice una respuesta."
+    },
+    {
+      "id": "s3",
+      "title": "Resumen",
+      "narration": "En resumen: mira ejemplos, encuentra patrones y predice lo siguiente."
+    }
+  ],
+  "posterAt": 4.8
+}

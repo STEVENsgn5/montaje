@@ -50,9 +50,9 @@ export function MediaPanel() {
         <button className="btn grow" onClick={() => set({ sheet: { kind: 'image' } })}><ImagePlus size={14} /> Generar</button>
       </div>
       {project.assets.length === 0 ? (
-        <Empty icon={<AudioLines size={22} strokeWidth={1.5} />} title="Trae tu material"><p>Arrastra videos, audio o imágenes a esta ventana.</p></Empty>
+        <Empty icon={<AudioLines size={22} strokeWidth={1.5} />} title="Trae tu material"><p>Arrastra videos, audio o imágenes a esta ventana, o usa ⌘I. El audio aparece en la pestaña Audio.</p></Empty>
       ) : (
-        <div className="asset-grid">{project.assets.map((a) => <AssetCard key={a.id} asset={a} dir={dir} />)}</div>
+        <div className="asset-grid">{project.assets.filter((a) => a.kind !== 'audio' && !a.sceneId).map((a) => <AssetCard key={a.id} asset={a} dir={dir} />)}</div>
       )}
     </div>
   )

@@ -8,6 +8,8 @@ const POOL_LIMIT = 8
 export class Player {
   time = 0
   playing = false
+  /** Velocidad de reproducción con J/K/L: negativa reproduce hacia atrás. */
+  rate = 1
   project: Project | null = null
   private compositor: Compositor | null = null
   private canvas: HTMLCanvasElement | null = null
@@ -55,6 +57,19 @@ export class Player {
   }
 
   setProject(p: Project) {
+    const previous = this.project
+    if (previous) {
+      for (const asset of p.assets) {
+        const old = previous.assets.find((a) => a.id === asset.id)
+        if (!old || old.path === asset.path) continue
+        for (const track of previous.tracks) for (const clip of track.clips) {
+          if ((clip as VideoClip).assetId !== asset.id) continue
+          const el = this.videos.get(clip.id)
+          if (el) { el.pause(); el.removeAttribute('src'); el.load(); this.videos.delete(clip.id) }
+        }
+        this.images.delete(asset.id)
+      }
+    }
     this.project = p
     const duration = projectDuration(p)
     if (this.time > duration) this.time = duration
@@ -77,7 +92,7 @@ export class Player {
 
   play() {
     if (this.playing || !this.project) return
-    if (this.time >= this.duration() - 0.02) this.time = 0
+    if (this.rate > 0 && this.time >= this.duration() - 0.02) this.time = 0
     this.playing = true
     this.clockStart = performance.now()
     this.timeAtStart = this.time
@@ -85,6 +100,7 @@ export class Player {
   }
 
   pause() {
+    this.rate = 1
     if (!this.playing) return
     this.playing = false
     for (const v of this.videos.values()) v.pause()
@@ -93,7 +109,17 @@ export class Player {
     this.emitState()
   }
 
-  toggle() { if (this.playing) this.pause(); else this.play() }
+  toggle() { if (this.playing) this.pause(); else { this.rate = 1; this.play() } }
+
+  /** J y L: cada pulsación dobla la velocidad en esa dirección, como en CapCut. */
+  shuttle(direction: 1 | -1) {
+    const same = this.playing && Math.sign(this.rate) === direction
+    const rate = same ? Math.max(-4, Math.min(4, this.rate * 2)) : direction
+    if (this.playing) this.pause()
+    this.rate = rate
+    this.play()
+    this.emitState()
+  }
 
   private videoFor(clip: VideoClip): HTMLVideoElement | null {
     let el = this.videos.get(clip.id)
@@ -152,9 +178,9 @@ export class Player {
       const track = p.tracks.find((x) => x.id === layer.trackId)
       const volume = layer.tail || track?.muted ? 0 : volumeAt(clip, layer.local)
       el.volume = Math.min(1, volume)
-      el.muted = volume <= 0 || !this.playing
-      if (this.playing) {
-        el.playbackRate = clip.speed
+      el.muted = volume <= 0 || !this.playing || this.rate < 0
+      if (this.playing && this.rate > 0) {
+        el.playbackRate = clip.speed * this.rate
         if (el.paused) {
           if (Math.abs(el.currentTime - target) > 0.04) el.currentTime = target
           void el.play().catch(() => undefined)
@@ -184,15 +210,15 @@ export class Player {
     for (const track of p.tracks) {
       if (track.kind !== 'audio') continue
       for (const clip of track.clips) {
-        if (clip.type !== 'audio' || t < clip.start || t >= clipEnd(clip)) continue
+        if (clip.type !== 'audio' || clip.disabled || t < clip.start || t >= clipEnd(clip)) continue
         const el = this.audioFor(clip)
         if (!el) continue
         liveAudio.add(clip.id)
         const local = t - clip.start
         const target = sourceTimeOf(clip, t)
         el.volume = Math.min(1, track.muted ? 0 : volumeAt(clip, local))
-        el.playbackRate = clip.speed
-        if (this.playing) {
+        el.playbackRate = clip.speed * Math.max(1, this.rate)
+        if (this.playing && this.rate > 0) {
           if (el.paused) { el.currentTime = target; void el.play().catch(() => undefined) }
           else if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target
         } else el.pause()
@@ -262,10 +288,13 @@ export class Player {
     const p = this.project
     if (!p || !this.compositor) return
     if (this.playing) {
-      this.time = this.timeAtStart + (now - this.clockStart) / 1000
+      this.time = this.timeAtStart + ((now - this.clockStart) / 1000) * this.rate
       const duration = this.duration()
       if (this.time >= duration) {
         this.time = duration
+        this.pause()
+      } else if (this.time <= 0) {
+        this.time = 0
         this.pause()
       }
       this.dirty = true

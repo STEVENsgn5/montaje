@@ -1,8 +1,8 @@
 {
-  "name": "montaje",
-  "productName": "Montaje",
+  "name": "rawcut",
+  "productName": "RawCut",
   "version": "0.1.0",
-  "description": "Editor de video para macOS donde Claude edita con un equipo de agentes.",
+  "description": "Editor de video de .RAW para macOS donde Claude edita con un equipo de agentes.",
   "type": "module",
   "main": "out/main/index.js",
   "private": true,
@@ -13,13 +13,16 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/Montaje.app"
+    "dist": "electron-vite build && electron-builder --mac dir && codesign --force --deep --sign - dist/mac-arm64/RawCut.app",
+    "install-app": "ditto dist/mac-arm64/RawCut.app /Applications/RawCut.app"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.319",
     "@modelcontextprotocol/sdk": "1.32.2",
     "ffmpeg-static": "5.3.0",
+    "gsap": "3.15.0",
     "immer": "11.2.9",
+    "three": "0.186.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -41,8 +44,8 @@
     "zustand": "5.1.0"
   },
   "build": {
-    "appId": "com.synapse.montaje",
-    "productName": "Montaje",
+    "appId": "com.rawbga.rawcut",
+    "productName": "RawCut",
     "directories": {
       "output": "dist",
       "buildResources": "resources"
@@ -65,7 +68,7 @@
       ],
       "identity": null,
       "extendInfo": {
-        "NSSpeechRecognitionUsageDescription": "Montaje transcribe tus videos en este Mac.",
+        "NSSpeechRecognitionUsageDescription": "RawCut transcribe tus videos en este Mac.",
         "NSUserNotificationAlertStyle": "alert"
       }
     }

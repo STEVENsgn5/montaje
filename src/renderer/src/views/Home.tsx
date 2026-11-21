@@ -1,28 +1,27 @@
 import { useState } from 'react'
-import { Clapperboard, Film, Layers, Palette, Plus, Settings as Gear, Sparkles, Trash2 } from 'lucide-react'
+import { Clapperboard, Film, Layers, Palette, Plus, Settings as Gear, Shapes, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { fmtTime } from '@shared/timeline'
 import { mediaUrl } from '../engine/compositor'
 import { rpc, useApp, type Section } from '../store'
 import { Empty, timeAgo } from '../ui/kit'
+import { AnimFormatCover } from '../ui/StylePreview'
 import { BrandsView, RecipesView, StylesView } from './Library'
 import { SettingsView } from './SettingsView'
 
 const NAV: { id: Section; label: string; icon: typeof Film }[] = [
   { id: 'projects', label: 'Proyectos', icon: Clapperboard },
+  { id: 'animations', label: 'Animaciones', icon: Shapes },
   { id: 'styles', label: 'Estilos', icon: Sparkles },
   { id: 'brands', label: 'Marcas', icon: Palette },
   { id: 'recipes', label: 'Recetas', icon: Layers }
 ]
 
-export function Logo({ size = 22 }: { size?: number }) {
+/** Logotipo de RawCut: el de .RAW (punto azul, RAW en ExtraBold) con CUT donde va BGA. */
+export function Wordmark({ size = 17 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#64D2FF" /><stop offset="0.55" stopColor="#0A84FF" /><stop offset="1" stopColor="#BF5AF2" /></linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="15" fill="url(#lg)" />
-      <path d="M14 46V18l18 16 18-16v28" fill="none" stroke="#fff" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span className="wordmark" style={{ fontSize: size }} aria-label="RawCut">
+      <i className="wordmark-dot" /><b>RAW</b><span>CUT</span>
+    </span>
   )
 }
 
@@ -31,7 +30,7 @@ export function Home() {
   return (
     <div className="home">
       <aside className="sidebar">
-        <div className="sidebar-brand"><Logo /><strong>Montaje</strong></div>
+        <div className="sidebar-brand"><Wordmark /></div>
         <nav>
           {NAV.map((n) => (
             <button key={n.id} className={section === n.id ? 'on' : ''} onClick={() => set({ section: n.id })}>
@@ -45,11 +44,42 @@ export function Home() {
       </aside>
       <main className="home-main">
         {section === 'projects' && <ProjectsView />}
+        {section === 'animations' && <AnimationsView />}
         {section === 'styles' && <StylesView />}
         {section === 'brands' && <BrandsView />}
         {section === 'recipes' && <RecipesView />}
         {section === 'settings' && <SettingsView />}
       </main>
+    </div>
+  )
+}
+
+/** Galería de formatos animados con su video de ejemplo. */
+function AnimationsView() {
+  const { animFormats, set } = useApp()
+  const start = (animFormatId: string) => set({ newProjectPreset: { mode: 'anim', animFormatId }, sheet: 'new' })
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="drag-spacer" />
+        <div>
+          <h1>Animaciones</h1>
+          <p>Formatos para crear videos animados desde cero. Pasa el cursor para ver el ejemplo de cada uno.</p>
+        </div>
+      </header>
+      <div className="card-grid">
+        {animFormats.map((f) => (
+          <article key={f.id} className="style-card" onClick={() => start(f.id)}>
+            <AnimFormatCover format={f} />
+            <div className="style-meta">
+              <h3>{f.name}</h3>
+              <p>{f.description}</p>
+              <div className="tag-row">{f.tags.map((t) => <span key={t} className="tag">{t}</span>)}</div>
+              <button className="btn small primary anim-start" onClick={(e) => { e.stopPropagation(); start(f.id) }}><Wand2 size={12} /> Crear video</button>
+            </div>
+          </article>
+        ))}
+      </div>
     </div>
   )
 }
@@ -81,6 +111,11 @@ function ProjectsView() {
         </Empty>
       ) : (
         <div className="card-grid">
+          <button className="project-card new-card" onClick={() => set({ sheet: 'new' })}>
+            <span className="new-plus"><Plus size={26} /></span>
+            <strong>Crear proyecto</strong>
+            <small>Arrastra un video o elige un formato</small>
+          </button>
           {projects.map((p) => (
             <article key={p.id} className="project-card" onClick={() => void openProject(p.id).catch(fail)}>
               <div className="project-cover">

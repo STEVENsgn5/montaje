@@ -106,3 +106,51 @@ describe('capas y audio', () => {
     expect(() => run(base, [{ op: 'trim_clip', args: { clipId: main(base)[0].id, end: 90 } }])).toThrow(/material/)
   })
 })
+
+describe('atajos de CapCut', () => {
+  it('pegar conserva la separación y busca pista libre', () => {
+    const base = run(blank(), [{ op: 'add_clip', args: { assetId: 'a1', duration: 4 } }, { op: 'add_text', args: { text: 'Hola', start: 1, duration: 2 } }])
+    const clips = base.tracks.flatMap((t) => t.clips.map((c) => ({ ...c, trackId: t.id })))
+    const p = run(base, [{ op: 'paste_clips', args: { clips, start: 2 } }])
+    const all = p.tracks.flatMap((t) => t.clips)
+    expect(all).toHaveLength(4)
+    const pastedText = all.filter((c) => c.type === 'text').sort((a, b) => a.start - b.start)[1]
+    expect(pastedText.start).toBeCloseTo(3)
+    expect(new Set(all.map((c) => c.id)).size).toBe(4)
+  })
+
+  it('un clip desactivado no se ve ni aporta palabras', () => {
+    const base = run(blank(), [{ op: 'add_clip', args: { assetId: 'a1', duration: 10 } }])
+    const off = run(base, [{ op: 'update_clip', args: { clipId: main(base)[0].id, patch: { disabled: true } } }])
+    expect(layersAt(off, 2)).toHaveLength(0)
+    expect(timelineWords(off, { a1: [{ w: 'hola', s: 1, e: 1.5 }] })).toHaveLength(0)
+  })
+})
+
+describe('videos animados', () => {
+  const sceneAsset = (id: string, duration: number): Asset => ({ ...asset, id, duration, sceneId: id, origin: 'generated' })
+  const withScenes = () => produce(blank(), (d) => {
+    d.assets.push(sceneAsset('v1', 4), sceneAsset('v2', 6))
+    applyOps(d, [
+      { op: 'set_animation', args: { formatId: 'explicativo-2d', voice: false } },
+      { op: 'upsert_scene', args: { scene: { id: 'a', title: 'Uno', narration: '', status: 'ready', assetId: 'v1' } } },
+      { op: 'upsert_scene', args: { scene: { id: 'b', title: 'Dos', narration: '', status: 'ready', assetId: 'v2' } } },
+      { op: 'assemble_animation', args: {} }
+    ], ctx)
+  })
+
+  it('arma las escenas en orden, una tras otra', () => {
+    const p = withScenes()
+    expect(main(p).map((c) => [c.assetId, c.start])).toEqual([['v1', 0], ['v2', 4]])
+  })
+
+  it('reordenar y volver a armar cambia el orden del video', () => {
+    const p = run(withScenes(), [{ op: 'reorder_scenes', args: { order: ['b', 'a'] } }, { op: 'assemble_animation', args: {} }])
+    expect(main(p).map((c) => [c.assetId, c.start])).toEqual([['v2', 0], ['v1', 6]])
+  })
+
+  it('una escena sin grabar no entra al video', () => {
+    const p = run(withScenes(), [{ op: 'upsert_scene', args: { scene: { id: 'a', status: 'draft' } } }, { op: 'assemble_animation', args: {} }])
+    expect(main(p).map((c) => c.assetId)).toEqual(['v2'])
+  })
+})

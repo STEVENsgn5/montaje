@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="anim://kit/pizarra/kit.css">
+<script src="anim://runtime/gsap.min.js"></script>
+<script src="anim://runtime/rawcut.js"></script>
+<script src="anim://kit/pizarra/kit.js"></script>
+</head>
+<body>
+<svg class="board"></svg>
+<script>
+{
+  const svg = Kit.board()
+  const W = Kit.W, H = Kit.H
+  const tall = RawCut.aspect === 'tall'
+  const steps = [['Datos', 'miles de ejemplos'], ['Modelo', 'busca patrones'], ['Respuesta', 'predice']]
+  // En vertical van en columna; en horizontal, en fila.
+  const boxW = tall ? 560 : 260, boxH = tall ? 210 : 220
+  const pos = steps.map((_, i) => tall ? { x: (W - boxW) / 2, y: H * 0.17 + i * (boxH + 150) } : { x: 50 + i * (boxW + 85), y: H / 2 - boxH / 2 })
+  const boxes = pos.map((p, i) => Kit.path(svg, Kit.rect(p.x, p.y, boxW, boxH), i === 1 ? 'ink blue' : 'ink'))
+  const labels = steps.map(([name], i) => Kit.text(svg, name, pos[i].x + boxW / 2, pos[i].y + boxH / 2, i === 1 ? 'hand label blue' : 'hand label'))
+  const notes = steps.map(([, note], i) => Kit.text(svg, note, pos[i].x + boxW / 2, pos[i].y + boxH / 2 + 56, 'hand note'))
+  const arrows = [0, 1].map((i) => tall
+    ? Kit.path(svg, Kit.arrow(W / 2, pos[i].y + boxH + 20, W / 2, pos[i + 1].y - 20), 'ink red')
+    : Kit.path(svg, Kit.arrow(pos[i].x + boxW + 12, H / 2, pos[i + 1].x - 12, H / 2), 'ink red'))
+
+  RawCut.setDuration(5.8)
+
+  const tl = RawCut.timeline(gsap.timeline())
+  steps.forEach((_, i) => {
+    const at = 0.2 + i * 1.6
+    Kit.draw(tl, boxes[i], at, 0.6)
+    Kit.write(tl, labels[i], at + 0.5, 0.5)
+    Kit.write(tl, notes[i], at + 0.9, 0.5)
+    if (arrows[i]) Kit.draw(tl, arrows[i], at + 1.3, 0.35)
+  })
+}
+</script>
+</body>
+</html>

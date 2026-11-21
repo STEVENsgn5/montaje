@@ -57,6 +57,20 @@ function PlanCard({ entry, projectId }: { entry: Extract<RunEntry, { kind: 'plan
   )
 }
 
+/** Con el plan de Claude no hay cobro aparte: el monto es lo que costaría pagando por uso. */
+function costLabel(run: Run): string {
+  if (run.costUsd === undefined) return ''
+  if (run.billing === 'plan') return ` · incluido en tu plan (≈ US$${run.costUsd.toFixed(2)})`
+  return ` · US$${run.costUsd.toFixed(3)}`
+}
+
+function costTitle(run: Run): string | undefined {
+  if (run.costUsd === undefined) return undefined
+  if (run.billing === 'plan') return `Esta corrida usó parte del límite de tu plan${run.planName ? ` ${run.planName}` : ''}; no se cobra aparte. El monto es lo que costaría con precios de pago por uso.`
+  if (run.billing === 'api') return 'Cobrado por uso a tu clave de Anthropic.'
+  return undefined
+}
+
 function RunSummary({ run }: { run: Run }) {
   const { fail, notify } = useApp()
   const seconds = Math.round(((run.endedAt ?? Date.now()) - run.startedAt) / 1000)
@@ -70,7 +84,7 @@ function RunSummary({ run }: { run: Run }) {
     <div className={`run-summary ${run.status}`}>
       <div>
         <strong>{run.status === 'done' ? 'Edición terminada' : run.status === 'stopped' ? 'Detenida' : 'Con errores'}</strong>
-        <small>{run.edits} cambios · {seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`}{run.costUsd !== undefined ? ` · US$${run.costUsd.toFixed(3)}` : ''}</small>
+        <small title={costTitle(run)}>{run.edits} cambios · {seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`}{costLabel(run)}</small>
       </div>
       {run.edits > 0 && !run.reverted && <button className="btn small ghost" onClick={() => void revert()}><RotateCcw size={12} /> Revertir</button>}
       {run.reverted && <small>Revertida</small>}
@@ -94,6 +108,14 @@ export function AgentPanel() {
   const [prompt, setPrompt] = useState('')
   const [planFirst, setPlanFirst] = useState(settings?.planFirst ?? true)
   const threadRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const composerDraft = useApp((s) => s.composerDraft)
+  useEffect(() => {
+    if (composerDraft === null) return
+    setPrompt(composerDraft)
+    useApp.getState().set({ composerDraft: null })
+    requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.setSelectionRange(composerDraft.length, composerDraft.length) })
+  }, [composerDraft])
   const entries = conversation?.entries ?? []
   const runs = conversation?.runs ?? []
   const active = runs.find((r) => r.status === 'running' || r.status === 'waiting')
@@ -165,7 +187,7 @@ export function AgentPanel() {
           {!empty && !active && <button className="icon-btn ghost" title="Empezar una conversación nueva" aria-label="Empezar una conversación nueva" onClick={() => void rpc('agents.reset', project.id)}><Trash2 size={13} /></button>}
         </div>
         <div className="composer-box">
-          <textarea rows={2} value={prompt} placeholder={active ? 'Los agentes están trabajando…' : 'Pídele algo a Claude…'} disabled={!!active} aria-label="Pedido para Claude"
+          <textarea ref={inputRef} rows={2} value={prompt} placeholder={active ? 'Los agentes están trabajando…' : 'Pídele algo a Claude…'} disabled={!!active} aria-label="Pedido para Claude"
             onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(prompt) } }} />
           {active
             ? <button className="send stop" onClick={() => void rpc('agents.stop', project.id)} aria-label="Detener"><Square size={12} fill="currentColor" /></button>

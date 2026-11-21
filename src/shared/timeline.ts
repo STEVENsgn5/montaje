@@ -74,7 +74,7 @@ export function layersAt(p: Project, t: number): VisualLayer[] {
   for (const track of p.tracks) {
     if (track.hidden || track.kind === 'audio') continue
     for (const clip of track.clips) {
-      if (t < clip.start || t >= clipEnd(clip)) continue
+      if (clip.disabled || t < clip.start || t >= clipEnd(clip)) continue
       const local = t - clip.start
       const media = clip as VideoClip
       const sourceTime = clip.type === 'video' ? sourceTimeOf(media, t) : local
@@ -184,7 +184,7 @@ export function timelineWords(p: Project, transcripts: Record<string, Transcript
     if (trackFilter && !trackFilter(track.kind)) continue
     for (const clip of track.clips) {
       if (clip.type !== 'video' && clip.type !== 'audio') continue
-      if (clip.volume <= 0) continue
+      if (clip.volume <= 0 || clip.disabled) continue
       const words = transcripts[clip.assetId]
       if (!words) continue
       const srcEnd = clip.in + clip.duration * clip.speed
@@ -222,6 +222,16 @@ export const findClip = (p: Project, id: string): { clip: Clip; trackIndex: numb
     if (clip) return { clip, trackIndex: i }
   }
   return null
+}
+
+/** La pista principal es la primera pista de video, la de más abajo. */
+export const mainTrack = (p: Project) => p.tracks.find((t) => t.kind === 'video')
+
+/** Bordes de todos los clips: sirven para saltar entre puntos de edición. */
+export function editPoints(p: Project): number[] {
+  const points = new Set<number>([0])
+  for (const t of p.tracks) if (!t.hidden) for (const c of t.clips) { points.add(+c.start.toFixed(4)); points.add(+clipEnd(c).toFixed(4)) }
+  return [...points].sort((a, b) => a - b)
 }
 
 export const captionClips = (p: Project): CaptionClip[] =>
