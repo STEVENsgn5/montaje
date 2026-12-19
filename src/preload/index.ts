@@ -1,7 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { withTimeout } from '@shared/rpc'
 
 contextBridge.exposeInMainWorld('montaje', {
-  rpc: (method: string, ...args: unknown[]) => ipcRenderer.invoke('rpc', method, args),
+  rpc: (method: string, ...args: unknown[]) => withTimeout(method, ipcRenderer.invoke('rpc', method, args)),
   on: (channel: string, fn: (payload: any) => void) => {
     const listener = (_e: unknown, payload: unknown) => fn(payload)
     ipcRenderer.on(channel, listener)

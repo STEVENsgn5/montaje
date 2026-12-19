@@ -21,6 +21,12 @@ Queda en `dist/mac-arm64/RawCut.app`.
 
 **Requisitos:** Mac con Apple Silicon y macOS 26 o superior (transcripción con `SpeechAnalyzer`), Xcode Command Line Tools para compilar el binario nativo y Claude Code con sesión iniciada, o una clave de Anthropic en Ajustes.
 
+## Errores y salida
+
+El proceso principal deja su registro en `~/Library/Logs/RawCut/main.log` (con `MONTAJE_DATA`, en `<datos>/logs/`). El RPC de la interfaz (`window.montaje.rpc`) falla a los 30 s si nadie responde, salvo en las operaciones largas (`src/shared/rpc.ts`).
+
+Si hay exportaciones, análisis o agentes en curso, salir pregunta primero. Mientras el aviso está abierto, otro `quit` por AppleScript responde `-128`; `system.snapshot` dice qué trabajos quedan.
+
 ## Videos animados
 
 Además de editar material grabado, RawCut crea videos animados desde cero:
@@ -62,4 +68,4 @@ npm test
 
 Los demos de los estilos están en `resources/style-demos` y se regeneran con `node scripts/make-style-demos.mjs <carpeta-de-trabajo>`, sin Claude y sin gastar tokens. Usan material propio de .RAW y voz sintética; no uses material de clientes, porque van en el repositorio.
 
-Las pruebas de extremo a extremo están en `scripts/e2e-*.mjs`. Reciben un video como argumento y cada una indica su uso en la primera línea. `e2e-agents.mjs` hace una corrida real con Claude y gasta tokens.
+Las pruebas de extremo a extremo están en `scripts/e2e-*.mjs` (`e2e-quit.mjs` cubre la salida con trabajos en curso). Reciben un video como argumento y cada una indica su uso en la primera línea. `e2e-agents.mjs` hace una corrida real con Claude y gasta tokens.

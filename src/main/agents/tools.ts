@@ -43,7 +43,7 @@ function brief(p: Project): string {
   return `Timeline: ${fmtTime(projectDuration(p))} (${n(projectDuration(p))} s), ${clips} clips.`
 }
 
-function edit(ctx: ToolContext, calls: OpCall[], label: string): { project: Project; lastClipId?: string } {
+function edit(ctx: ToolContext, calls: OpCall[], label: string): ReturnType<typeof apply> {
   const res = apply(ctx.projectId(), calls, { author: ctx.author(), label })
   ctx.onEdit?.()
   return res
@@ -377,11 +377,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_clip',
-    description: 'Añade un medio al timeline. Si no indicas pista ni inicio, lo pone al final de la pista adecuada. Devuelve el id.',
+    description: 'Añade un medio al timeline. Si no indicas pista ni inicio, lo pone al final de la pista adecuada. Una pista no admite clips solapados: si el tramo está ocupado, el clip va a otra pista libre. Devuelve el id y la pista donde quedó. Para una transición, pon los clips seguidos en la misma pista y usa add_transition.',
     shape: { assetId: zId, start: zNum.optional(), trackId: zId.optional(), in: zNum.optional(), duration: zNum.optional(), volume: zNum.optional() },
     async run(a, ctx) {
       const res = edit(ctx, [{ op: 'add_clip', args: a }], 'Añadir clip')
-      return `Clip ${res.lastClipId}. ${brief(res.project)}`
+      const at = res.placed[0]
+      const moved = at.requestedTrackId ? ` No quedó en «${at.requestedTrackName}» porque se solapa con otro clip de esa pista.` : ''
+      return `Clip ${at.clipId} en la pista «${at.trackName}» (${at.trackId}).${moved} ${brief(res.project)}`
     }
   },
   {

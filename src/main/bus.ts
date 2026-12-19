@@ -1,6 +1,7 @@
 // Difusión de eventos a todas las ventanas y registro de trabajos en segundo plano.
 import { BrowserWindow } from 'electron'
 import type { Job } from '@shared/types'
+import { log } from './log'
 import { shortId } from './paths'
 
 export function broadcast(channel: string, payload: unknown) {
@@ -43,6 +44,7 @@ export function startJob(kind: Job['kind'], title: string, projectId?: string) {
       setTimeout(() => jobs.delete(job.id), 120_000)
     },
     fail(detail: string) {
+      log('ERROR', `Falló el trabajo «${job.title}»`, detail)
       job.status = 'error'
       job.detail = detail
       publish(job)

@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { produce } from 'immer'
-import { applyOps, createTracks, ctxLast } from '@shared/ops'
+import { applyOps, createTracks, ctxLast, type Placement } from '@shared/ops'
 import { findFormat } from '@shared/presets'
 import { projectDuration } from '@shared/timeline'
 import type { HistoryEntry, OpCall, Project, ProjectSummary, Recipe } from '@shared/types'
@@ -80,12 +80,13 @@ export function createProject(name: string, recipe: Recipe): Project {
 
 export interface ApplyMeta { author: string; label: string; silent?: boolean }
 
-/** Aplica operaciones como una sola acción deshacible. Devuelve el proyecto y el id del último clip creado. */
-export function apply(id: string, calls: OpCall[], meta: ApplyMeta): { project: Project; lastClipId?: string } {
+/** Aplica operaciones como una sola acción deshacible. Devuelve el proyecto, el id del último clip creado y dónde quedaron los clips añadidos. */
+export function apply(id: string, calls: OpCall[], meta: ApplyMeta): { project: Project; lastClipId?: string; placed: Placement[] } {
   const state = load(id)
   ctxLast.id = undefined
+  const placed: Placement[] = []
   const next = produce(state.project, (draft) => {
-    applyOps(draft, calls, { id: shortId, author: meta.author })
+    applyOps(draft, calls, { id: shortId, author: meta.author, placed })
     draft.updatedAt = Date.now()
   })
   const lastClipId = ctxLast.id
@@ -101,7 +102,7 @@ export function apply(id: string, calls: OpCall[], meta: ApplyMeta): { project: 
   state.project = next
   persist(id)
   notify(next)
-  return { project: next, lastClipId }
+  return { project: next, lastClipId, placed }
 }
 
 export function checkpoint(id: string, label: string, author: string): HistoryEntry {

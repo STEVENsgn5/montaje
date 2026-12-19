@@ -1,6 +1,6 @@
 import { produce } from 'immer'
 import { describe, expect, it } from 'vitest'
-import { applyOps, createTracks } from '../src/shared/ops'
+import { applyOps, createTracks, type Placement } from '../src/shared/ops'
 import { findFormat } from '../src/shared/presets'
 import { clipEnd, layersAt, paginateCaptions, projectDuration, refineWords, timelineWords, volumeAt } from '../src/shared/timeline'
 import type { Asset, CaptionClip, OpCall, Project, VideoClip } from '../src/shared/types'
@@ -152,5 +152,28 @@ describe('videos animados', () => {
   it('una escena sin grabar no entra al video', () => {
     const p = run(withScenes(), [{ op: 'upsert_scene', args: { scene: { id: 'a', status: 'draft' } } }, { op: 'assemble_animation', args: {} }])
     expect(main(p).map((c) => c.assetId)).toEqual(['v2'])
+  })
+})
+
+describe('add_clip en una pista ocupada', () => {
+  const place = (start: number) => {
+    const placed: Placement[] = []
+    const base = run(blank(), [{ op: 'add_clip', args: { assetId: 'a1', duration: 4.5 } }])
+    const [principal, overlay] = base.tracks
+    const p = produce(base, (d) => applyOps(d, [{ op: 'add_clip', args: { assetId: 'a1', trackId: principal.id, start, duration: 3 } }], { ...ctx, placed }))
+    return { p, principal, overlay, placed }
+  }
+
+  it('lo pasa a otra pista y dice cuál, con su id', () => {
+    const { p, principal, overlay, placed } = place(3.5)
+    expect(placed).toHaveLength(1)
+    expect(placed[0]).toMatchObject({ trackId: overlay.id, trackName: 'Superposición', requestedTrackId: principal.id, requestedTrackName: 'Principal' })
+    expect(p.tracks[1].clips[0].id).toBe(placed[0].clipId)
+  })
+
+  it('si cabe, queda en la pista pedida', () => {
+    const { principal, placed } = place(4.5)
+    expect(placed[0].trackId).toBe(principal.id)
+    expect(placed[0].requestedTrackId).toBeUndefined()
   })
 })

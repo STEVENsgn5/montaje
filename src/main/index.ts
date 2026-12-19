@@ -10,6 +10,8 @@ import { activeRuns, answerPlan, getConversation, resetConversation, revertRun, 
 import { allJobs, runningJobs } from './bus'
 import { configureEngine, exportProject } from './engine'
 import { generateImage } from './generate'
+import { initLog, log } from './log'
+import { createQuitGuard } from './quit'
 import * as library from './library'
 import { allTranscripts, analyze, importMedia, readAssetData, readTranscript } from './media'
 import { computeReframe, generateMatte } from './native'
@@ -31,6 +33,14 @@ else {
   app.setPath('userData', current)
 }
 nativeTheme.themeSource = 'dark'
+
+initLog(process.env.MONTAJE_DATA ? join(process.env.MONTAJE_DATA, 'logs') : app.getPath('logs'))
+log('INFO', `RawCut ${app.getVersion()} iniciado (pid ${process.pid})`)
+// El monitor registra la excepción sin cambiar lo que Electron haría con ella.
+process.on('uncaughtExceptionMonitor', (err) => log('ERROR', 'Excepción no capturada', err))
+process.on('unhandledRejection', (reason) => { console.error(reason); log('ERROR', 'Promesa rechazada sin capturar', reason) })
+app.on('render-process-gone', (_e, contents, details) => log('ERROR', `Una ventana dejó de funcionar (${contents.getURL()})`, details))
+app.on('child-process-gone', (_e, details) => log('ERROR', 'Un proceso auxiliar dejó de funcionar', details))
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: true } },
@@ -114,7 +124,11 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
     store.deleteProject(id)
     if (store.getActiveProjectId() === id) store.setActiveProjectId(null)
   },
-  'projects.apply': (id: string, calls: OpCall[], label: string) => store.apply(id, calls, { author: 'Tú', label }).project,
+  'projects.apply': (id: string, calls: OpCall[], label: string) => {
+    const { project, placed } = store.apply(id, calls, { author: 'Tú', label })
+    // `placed` dice dónde quedó cada clip de `add_clip`: puede no ser la pista pedida.
+    return placed.length ? { ...project, placed } : project
+  },
   'projects.undo': (id: string) => store.undo(id),
   'projects.redo': (id: string) => store.redo(id),
   'projects.history': (id: string) => store.history(id),
@@ -240,7 +254,12 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
 ipcMain.handle('rpc', async (_e, method: string, args: unknown[]) => {
   const fn = handlers[method]
   if (!fn) throw new Error(`Método desconocido: ${method}`)
-  return fn(...args)
+  try {
+    return await fn(...args)
+  } catch (err) {
+    log('ERROR', `Falló «${method}»`, err)
+    throw err
+  }
 })
 
 function buildMenu() {
@@ -293,18 +312,25 @@ app.on('window-all-closed', () => { /* se mantiene en segundo plano */ })
 app.on('activate', () => restoreFromBackground())
 
 let quitting = false
-app.on('before-quit', (event) => {
-  if (quitting) return
-  const busy = activeRuns().length + runningJobs().length
-  if (busy > 0 && !process.env.MONTAJE_TEST) {
-    const choice = dialog.showMessageBoxSync({
-      type: 'warning', message: 'Hay trabajos en curso', detail: 'Si sales ahora, los agentes y exportaciones se detendrán.',
-      buttons: ['Seguir trabajando', 'Salir'], defaultId: 0, cancelId: 0
-    })
-    if (choice === 0) { event.preventDefault(); return }
-  }
-  quitting = true
-  store.flushAll()
-})
+async function confirmQuit(): Promise<boolean> {
+  // El aviso va como hoja de la ventana principal, a la vista aunque la app estuviera en segundo plano.
+  restoreFromBackground()
+  const win = createMainWindow()
+  win.show()
+  app.focus({ steal: true })
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning', message: 'Hay trabajos en curso', detail: 'Si sales ahora, los agentes y exportaciones se detendrán.',
+    buttons: ['Seguir trabajando', 'Salir'], defaultId: 0, cancelId: 0
+  })
+  return response === 1
+}
+
+app.on('before-quit', createQuitGuard({
+  busy: () => (process.env.MONTAJE_TEST ? 0 : activeRuns().length + runningJobs().length),
+  confirm: confirmQuit,
+  flush: store.flushAll,
+  quit: () => app.quit(),
+  log
+}))
 
 export { shortId }

@@ -6,7 +6,10 @@ import type {
   AudioClip, CaptionClip, CaptionStyle, CaptionWord, Clip, Format, ImageClip, Keyframe, Mask, Project, Reframe, TextClip, TextStyle, Track, Transform, VideoClip
 } from './types'
 
-export interface OpContext { id: () => string; author: string }
+/** Dónde quedó un clip añadido: si la pista pedida estaba ocupada, no es la misma. */
+export interface Placement { clipId: string; trackId: string; trackName: string; requestedTrackId?: string; requestedTrackName?: string }
+
+export interface OpContext { id: () => string; author: string; placed?: Placement[] }
 type Op = (p: Project, a: any, ctx: OpContext) => void
 
 const EPS = 1 / 240
@@ -185,6 +188,7 @@ export const ops: Record<string, Op> = {
     if (asset.kind !== 'image' && inPoint >= asset.duration) throw new Error(`El punto de entrada ${inPoint}s supera la duración del medio (${asset.duration.toFixed(2)}s)`)
     const kind = asset.kind === 'audio' ? 'audio' : 'video'
     let track = a.trackId ? requireTrack(p, a.trackId) : firstTrack(p, kind, ctx)
+    const requested = { id: track.id, name: track.name }
     let start: number = a.start ?? track.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0)
     if (track.kind !== kind) throw new Error(`La pista ${track.name} no admite ${asset.kind}`)
     if (!freeSpace(track, start, duration)) {
@@ -208,6 +212,10 @@ export const ops: Record<string, Op> = {
     track.clips.push(clip)
     track.clips.sort((x, y) => x.start - y.start)
     ctxLast.id = clip.id
+    ctx.placed?.push({
+      clipId: clip.id, trackId: track.id, trackName: track.name,
+      ...(track.id !== requested.id ? { requestedTrackId: requested.id, requestedTrackName: requested.name } : {})
+    })
   },
 
   move_clip(p, a) {

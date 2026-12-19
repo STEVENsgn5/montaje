@@ -3,6 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { createServer, type Server } from 'node:http'
+import { log } from '../log'
 import { getActiveProjectId } from '../store'
 import { runTool, TOOLS, type ToolContext } from './tools'
 
@@ -45,7 +46,7 @@ export function startMcpServer(port: number) {
       if (!res.headersSent) res.writeHead(500).end(String(err?.message ?? err))
     }
   })
-  httpServer.on('error', (err) => console.error('Servidor MCP:', err.message))
+  httpServer.on('error', (err) => { console.error('Servidor MCP:', err.message); log('ERROR', 'Servidor MCP', err) })
   httpServer.listen(port, '127.0.0.1')
 }
 
