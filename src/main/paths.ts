@@ -6,7 +6,10 @@ import ffmpegStatic from 'ffmpeg-static'
 
 export const dataDir = (): string => app.getPath('userData')
 export const projectsDir = (): string => join(dataDir(), 'projects')
-export const projectDir = (id: string): string => join(projectsDir(), id)
+export const projectDir = (id: string): string => {
+  if (!/^[A-Za-z0-9_-]+$/.test(String(id))) throw new Error(`Id de proyecto no válido: ${id}`)
+  return join(projectsDir(), id)
+}
 
 export function projectPath(id: string, ...parts: string[]): string {
   const target = join(projectDir(id), ...parts)

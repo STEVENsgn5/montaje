@@ -1,7 +1,8 @@
 // Funciones puras sobre el timeline. Las usan el compositor, las herramientas y la interfaz.
 import type {
-  CaptionClip, CaptionStyle, CaptionWord, Clip, Easing, Keyframe, Project, TranscriptWord, Transform, VideoClip, ImageClip
+  CaptionClip, CaptionStyle, CaptionWord, Clip, ColorGrade, ColorKeyframe, Easing, Keyframe, Project, TranscriptWord, Transform, VideoClip, ImageClip
 } from './types'
+import { NEUTRAL_COLOR } from './presets'
 
 export const clipEnd = (c: Clip): number => c.start + c.duration
 
@@ -56,6 +57,32 @@ export function transformAt(tr: Transform, t: number): Transform {
   }
 }
 
+const COLOR_PROPS = ['brightness', 'contrast', 'saturation', 'temperature', 'vignette', 'exposure', 'highlights', 'shadows'] as const
+
+/** Color del clip en el instante local `t`, aplicando los fotogramas clave de color si existen. */
+export function colorAt(clip: { color?: ColorGrade; colorKeyframes?: ColorKeyframe[] }, t: number): ColorGrade | undefined {
+  const keys = clip.colorKeyframes
+  if (!keys?.length) return clip.color
+  const sorted = [...keys].sort((a, b) => a.t - b.t)
+  const out: ColorGrade = { ...NEUTRAL_COLOR, ...clip.color }
+  for (const prop of COLOR_PROPS) {
+    const list = sorted.filter((k) => k[prop] !== undefined)
+    if (!list.length) continue
+    if (t <= list[0].t) { out[prop] = list[0][prop] as number; continue }
+    let v = list[list.length - 1][prop] as number
+    for (let i = 1; i < list.length; i++) {
+      if (t <= list[i].t) {
+        const a = list[i - 1], b = list[i]
+        const span = Math.max(1e-4, b.t - a.t)
+        v = (a[prop] as number) + ((b[prop] as number) - (a[prop] as number)) * ease(b.ease, (t - a.t) / span)
+        break
+      }
+    }
+    out[prop] = v
+  }
+  return out
+}
+
 export const sourceTimeOf = (clip: { in: number; speed: number; start: number }, t: number): number =>
   clip.in + (t - clip.start) * clip.speed
 
@@ -68,28 +95,45 @@ export interface VisualLayer {
   transition?: { type: string; p: number }
 }
 
+/**
+ * Ventana de una transición respecto al corte: `pre` segundos antes del inicio del clip entrante y `post` después.
+ * En un clip de video `pre` no puede pasar de lo que haya de material antes del punto de entrada.
+ */
+export function transitionWindow(clip: Clip): { pre: number; post: number } {
+  const trans = (clip as VideoClip).transitionIn
+  if (!trans || !(trans.duration > 0)) return { pre: 0, post: 0 }
+  let pre = trans.anchor === 'end' ? trans.duration : trans.anchor === 'center' ? trans.duration / 2 : 0
+  if (clip.type === 'video') pre = Math.min(pre, Math.max(0, clip.in / Math.max(1e-6, clip.speed)))
+  return { pre, post: trans.duration - pre }
+}
+
 /** Capas visibles en un instante, de abajo hacia arriba. */
 export function layersAt(p: Project, t: number): VisualLayer[] {
   const out: VisualLayer[] = []
   for (const track of p.tracks) {
     if (track.hidden || track.kind === 'audio') continue
     for (const clip of track.clips) {
-      if (clip.disabled || t < clip.start || t >= clipEnd(clip)) continue
+      if (clip.disabled) continue
+      const trans = (clip as VideoClip).transitionIn
+      const win = transitionWindow(clip)
+      const end = clipEnd(clip)
+      // Con la transición anclada al corte, el clip entrante aparece antes de su inicio.
+      if (t >= end || t < clip.start - (trans ? win.pre : 0)) continue
+      if (t < clip.start && !(trans && win.pre > 0 && (clip.type === 'video' || clip.type === 'image'))) continue
       const local = t - clip.start
       const media = clip as VideoClip
       const sourceTime = clip.type === 'video' ? sourceTimeOf(media, t) : local
-      const trans = (clip as VideoClip).transitionIn
-      if (trans && local < trans.duration) {
+      if (trans && local < win.post) {
         // El clip saliente sigue corriendo debajo durante la transición.
         const prev = track.clips.find((c) => c !== clip && Math.abs(clipEnd(c) - clip.start) < 0.05)
-        if (prev && (prev.type === 'video' || prev.type === 'image')) {
+        if (prev && (prev.type === 'video' || prev.type === 'image') && local >= 0) {
           const prevLocal = prev.duration + local
           out.push({
             clip: prev, trackId: track.id, local: prevLocal, tail: true,
             sourceTime: prev.type === 'video' ? prev.in + prevLocal * prev.speed : prevLocal
           })
         }
-        out.push({ clip, trackId: track.id, local, sourceTime, tail: false, transition: { type: trans.type, p: ease('easeInOut', local / trans.duration) } })
+        out.push({ clip, trackId: track.id, local, sourceTime, tail: false, transition: { type: trans.type, p: ease('easeInOut', (local + win.pre) / trans.duration) } })
       } else {
         out.push({ clip, trackId: track.id, local, sourceTime, tail: false })
       }

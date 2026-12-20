@@ -17,7 +17,7 @@ export const FORMATS: Format[] = [
 export const findFormat = (id: string): Format => FORMATS.find((f) => f.id === id) ?? FORMATS[0]
 
 export const DEFAULT_TRANSFORM: Transform = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1, fit: 'cover' }
-export const NEUTRAL_COLOR: ColorGrade = { brightness: 1, contrast: 1, saturation: 1, temperature: 0, vignette: 0 }
+export const NEUTRAL_COLOR: ColorGrade = { brightness: 1, contrast: 1, saturation: 1, temperature: 0, vignette: 0, exposure: 0, highlights: 0, shadows: 0 }
 
 export const FONTS = ['system-ui', 'Helvetica Neue', 'Avenir Next', 'Futura', 'DIN Alternate', 'Arial Black', 'Impact', 'Georgia', 'Didot', 'Menlo']
 

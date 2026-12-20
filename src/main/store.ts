@@ -1,5 +1,6 @@
 // Fuente de verdad de los proyectos: aplica operaciones, guarda historial y persiste en disco.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { rename as renameAsync, writeFile as writeFileAsync } from 'node:fs/promises'
 import { join } from 'node:path'
 import { produce } from 'immer'
 import { applyOps, createTracks, ctxLast, type Placement } from '@shared/ops'
@@ -13,6 +14,11 @@ interface Snapshot { entry: HistoryEntry; project: Project }
 interface Open { project: Project; undo: Snapshot[]; redo: Snapshot[]; history: Snapshot[] }
 
 const MAX_HISTORY = 80
+/** En disco solo se guardan los últimos pasos: serializar 80 copias del proyecto bloqueaba el proceso principal. */
+const MAX_PERSISTED_HISTORY = 25
+const PROJECT_DEBOUNCE_MS = 300
+const HISTORY_DEBOUNCE_MS = 3000
+const historyTimers = new Map<string, NodeJS.Timeout>()
 const open = new Map<string, Open>()
 const timers = new Map<string, NodeJS.Timeout>()
 let activeId: string | null = null
@@ -26,23 +32,52 @@ function atomicWrite(path: string, data: string) {
   renameSync(tmp, path)
 }
 
+const writeChains = new Map<string, Promise<void>>()
+/** Escribe en segundo plano, en orden por archivo para que una escritura vieja no pise a una nueva. */
+function atomicWriteAsync(path: string, data: string): Promise<void> {
+  const run = async () => {
+    const tmp = `${path}.${process.pid}.tmp`
+    await writeFileAsync(tmp, data)
+    await renameAsync(tmp, path)
+  }
+  const next = (writeChains.get(path) ?? Promise.resolve()).catch(() => undefined).then(run)
+  writeChains.set(path, next)
+  void next.catch(() => undefined).finally(() => { if (writeChains.get(path) === next) writeChains.delete(path) })
+  return next
+}
+
 function persist(id: string) {
   const state = open.get(id)
   if (!state) return
   clearTimeout(timers.get(id))
   timers.set(id, setTimeout(() => {
-    atomicWrite(join(projectDir(id), 'project.json'), JSON.stringify(state.project))
-    atomicWrite(join(projectDir(id), 'history.json'), JSON.stringify(state.history.slice(-MAX_HISTORY)))
-  }, 300))
+    timers.delete(id)
+    const st = open.get(id)
+    if (!st) return
+    // Un solo proyecto por vez en el hilo principal; la escritura va en segundo plano.
+    const data = JSON.stringify(st.project)
+    void atomicWriteAsync(join(projectDir(id), 'project.json'), data).catch(() => undefined)
+  }, PROJECT_DEBOUNCE_MS))
+  // El historial pesa mucho más que el proyecto: se guarda con menos frecuencia.
+  clearTimeout(historyTimers.get(id))
+  historyTimers.set(id, setTimeout(() => {
+    historyTimers.delete(id)
+    const st = open.get(id)
+    if (!st) return
+    const data = JSON.stringify(st.history.slice(-MAX_PERSISTED_HISTORY))
+    void atomicWriteAsync(join(projectDir(id), 'history.json'), data).catch(() => undefined)
+  }, HISTORY_DEBOUNCE_MS))
 }
 
 export function flushAll() {
-  for (const [id, timer] of timers) {
-    clearTimeout(timer)
-    const state = open.get(id)
-    if (!state) continue
-    atomicWrite(join(projectDir(id), 'project.json'), JSON.stringify(state.project))
-    atomicWrite(join(projectDir(id), 'history.json'), JSON.stringify(state.history.slice(-MAX_HISTORY)))
+  for (const t of [...timers.values(), ...historyTimers.values()]) clearTimeout(t)
+  timers.clear()
+  historyTimers.clear()
+  for (const [id, state] of open) {
+    try {
+      atomicWrite(join(projectDir(id), 'project.json'), JSON.stringify(state.project))
+      atomicWrite(join(projectDir(id), 'history.json'), JSON.stringify(state.history.slice(-MAX_PERSISTED_HISTORY)))
+    } catch { /* proyecto borrado */ }
   }
 }
 
@@ -180,7 +215,9 @@ export function listProjects(): ProjectSummary[] {
 
 export function deleteProject(id: string) {
   clearTimeout(timers.get(id))
+  clearTimeout(historyTimers.get(id))
   timers.delete(id)
+  historyTimers.delete(id)
   open.delete(id)
   rmSync(projectDir(id), { recursive: true, force: true })
 }

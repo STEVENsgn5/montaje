@@ -1,5 +1,5 @@
 // Compositor único: el mismo código dibuja la vista previa, los fotogramas para Claude y la exportación.
-import { ease, fadeAlpha, kenBurnsAt, layersAt, paginateCaptions, reframeAt, transformAt, type CaptionPage, type VisualLayer } from '@shared/timeline'
+import { colorAt, ease, fadeAlpha, kenBurnsAt, layersAt, paginateCaptions, reframeAt, transformAt, type CaptionPage, type VisualLayer } from '@shared/timeline'
 import type { CaptionClip, CaptionStyle, ColorGrade, ImageClip, Mask, Project, TextClip, Transform, VideoClip } from '@shared/types'
 
 export interface FrameImage { image: CanvasImageSource; width: number; height: number }
@@ -19,7 +19,8 @@ const fontFamily = (font: string) => (font === 'system-ui' ? '-apple-system, "SF
 const colorFilter = (c?: ColorGrade): string => {
   if (!c) return 'none'
   const parts: string[] = []
-  if (c.brightness !== 1) parts.push(`brightness(${c.brightness})`)
+  const bright = c.brightness * 2 ** (c.exposure ?? 0)
+  if (Math.abs(bright - 1) > 1e-4) parts.push(`brightness(${bright})`)
   if (c.contrast !== 1) parts.push(`contrast(${c.contrast})`)
   if (c.saturation !== 1) parts.push(`saturate(${c.saturation})`)
   return parts.join(' ') || 'none'
@@ -112,9 +113,11 @@ export class Compositor {
     if (trans && (trans.type === 'fade' || trans.type === 'zoom')) alpha *= trans.p
     if (alpha <= 0) return
 
-    const filter = colorFilter(clip.color)
-    const tint = (clip.color?.temperature ?? 0) !== 0 || (clip.color?.vignette ?? 0) > 0
-    const needsLayer = !!clip.mask || tint || trans?.type === 'wipe'
+    const grade = colorAt(clip, layer.local)
+    const filter = colorFilter(grade)
+    const tone = Math.abs(grade?.highlights ?? 0) > 1e-3 || Math.abs(grade?.shadows ?? 0) > 1e-3
+    const tint = (grade?.temperature ?? 0) !== 0 || (grade?.vignette ?? 0) > 0
+    const needsLayer = !!clip.mask || tint || tone || trans?.type === 'wipe'
 
     if (!needsLayer) {
       ctx.globalAlpha = alpha
@@ -134,7 +137,8 @@ export class Compositor {
     lc.filter = filter
     this.blit(lc, src.image, place)
     lc.filter = 'none'
-    this.applyTint(lc, clip.color)
+    if (tone) this.applyTone(lc, grade!)
+    this.applyTint(lc, grade)
 
     const matte = clip.mask?.type === 'matte' ? clip.mask : null
     if (matte && matte.effect !== 'cutout') {
@@ -158,6 +162,33 @@ export class Compositor {
     ctx.globalAlpha = alpha
     ctx.drawImage(this.scratch, 0, 0)
     ctx.globalAlpha = 1
+  }
+
+  /** Altas luces y sombras: desplazamiento aditivo según la luminancia (conserva el tono y la saturación de origen). */
+  private applyTone(lc: Ctx, c: ColorGrade) {
+    const hl = c.highlights ?? 0
+    const sh = c.shadows ?? 0
+    const { W, H } = this
+    const img = lc.getImageData(0, 0, W, H)
+    const d = img.data
+    // Tabla por luminancia (0..255) -> desplazamiento en 0..255
+    const lut = new Float32Array(256)
+    for (let i = 0; i < 256; i++) {
+      const y = i / 255
+      const wHi = y * y * (3 - 2 * y) * y // pesa más en lo claro
+      const wLo = (1 - y) * (1 - y) * (1 - y)
+      lut[i] = (hl * 0.5 * wHi + sh * 0.4 * wLo) * 255
+    }
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue
+      const y = (d[i] * 54 + d[i + 1] * 183 + d[i + 2] * 19) >> 8
+      const o = lut[y]
+      const r = d[i] + o, g = d[i + 1] + o, b = d[i + 2] + o
+      d[i] = r < 0 ? 0 : r > 255 ? 255 : r
+      d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g
+      d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b
+    }
+    lc.putImageData(img, 0, 0)
   }
 
   private applyTint(lc: Ctx, c?: ColorGrade) {

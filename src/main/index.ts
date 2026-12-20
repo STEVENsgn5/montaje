@@ -8,7 +8,8 @@ import { listAnimFormats, registerAnimProtocol, renderScenes, sceneDir, useTempl
 import { runTool, TOOLS } from './agents/tools'
 import { activeRuns, answerPlan, getConversation, resetConversation, revertRun, startRun, stopRun } from './agents/runner'
 import { allJobs, runningJobs } from './bus'
-import { configureEngine, exportProject } from './engine'
+import { configureEngine, exportProject, exportQueueLength } from './engine'
+import { healthReport, startHealthMonitor } from './health'
 import { generateImage } from './generate'
 import { initLog, log } from './log'
 import { createQuitGuard } from './quit'
@@ -241,8 +242,10 @@ const handlers: Record<string, (...args: any[]) => unknown> = {
   'window.showMini': () => showMini(),
   'window.hideMini': () => hideMini(),
 
+  'system.health': () => healthReport(),
   'system.snapshot': () => ({
     jobs: allJobs(),
+    exportQueue: exportQueueLength(),
     runs: activeRuns().map((r) => {
       let name = r.projectId
       try { name = store.getProject(r.projectId).name } catch { /* borrado */ }
@@ -295,6 +298,7 @@ function buildMenu() {
 }
 
 app.whenReady().then(() => {
+  startHealthMonitor()
   registerMediaProtocol()
   registerAnimProtocol()
   configureEngine(preloadPath)

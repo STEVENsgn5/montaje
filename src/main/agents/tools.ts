@@ -125,7 +125,7 @@ function mainVideoClips(p: Project): VideoClip[] {
 
 const maskFromArgs = (a: any): Mask => ({ type: 'shape', shape: a.shape, x: a.x, y: a.y, w: a.w, h: a.h, feather: a.feather ?? 0.02, invert: a.invert ?? false })
 
-const opSchemas = 'Operaciones: move_clip{clipId,start,trackId?} trim_clip{clipId,start?,end?} split_clip{time,clipId?} delete_clips{clipIds,ripple?} set_transform{clipId,x?,y?,scale?,rotation?,opacity?,fit?,keyframes?,fadeIn?,fadeOut?} add_zoom{clipId,start,end,amount?,style?,x?,y?,hold?} set_color{clipId,brightness?,contrast?,saturation?,temperature?,vignette?} set_speed{clipId,speed} set_audio{clipId,volume?,audioFadeIn?,audioFadeOut?} add_transition{clipId,type,duration?} add_text{text,start,duration,style?} edit_text{clipId,text?,style?,start?,duration?}'
+const opSchemas = 'Operaciones: move_clip{clipId,start,trackId?} trim_clip{clipId,start?,end?} split_clip{time,clipId?} delete_clips{clipIds,ripple?} set_transform{clipId,x?,y?,scale?,rotation?,opacity?,fit?,keyframes?,fadeIn?,fadeOut?} add_zoom{clipId,start,end,amount?,style?,x?,y?,hold?} set_color{clipId,brightness?,contrast?,saturation?,temperature?,vignette?,exposure?(estops -4..4),highlights?(-1..1),shadows?(-1..1),keyframes?[{t,exposure?,highlights?,shadows?,...,ease?}]} set_speed{clipId,speed} set_audio{clipId,volume?,audioFadeIn?,audioFadeOut?} add_transition{clipId,type,duration?,anchor?(start|center|end: dónde cae la transición respecto al corte; center para cortes al beat)} add_text{text,start,duration,style?} edit_text{clipId,text?,style?,start?,duration?}'
 
 export const TOOLS: ToolDef[] = [
   {
@@ -511,8 +511,8 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'set_color',
-    description: 'Ajuste de color: brightness, contrast, saturation (1 = neutro), temperature (-1 frío a 1 cálido), vignette (0 a 1). clipIds o all=true.',
-    shape: { clipIds: z.array(zId).optional(), all: z.boolean().optional(), brightness: zNum.optional(), contrast: zNum.optional(), saturation: zNum.optional(), temperature: zNum.optional(), vignette: zNum.optional() },
+    description: 'Ajuste de color: brightness, contrast, saturation (1 = neutro), temperature (-1 frío a 1 cálido), vignette (0 a 1), exposure (estops, 0 = neutro), highlights (-1 recupera cielos quemados a 1), shadows (-1 a 1, positivo sube sombras). keyframes: lista [{t (s desde el inicio del clip), ...campos, ease?}] para animar. clipIds o all=true.',
+    shape: { clipIds: z.array(zId).optional(), all: z.boolean().optional(), brightness: zNum.optional(), contrast: zNum.optional(), saturation: zNum.optional(), temperature: zNum.optional(), vignette: zNum.optional(), exposure: zNum.optional(), highlights: zNum.optional(), shadows: zNum.optional(), keyframes: z.array(z.object({ t: zNum, brightness: zNum.optional(), contrast: zNum.optional(), saturation: zNum.optional(), temperature: zNum.optional(), vignette: zNum.optional(), exposure: zNum.optional(), highlights: zNum.optional(), shadows: zNum.optional(), ease: z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut', 'spring']).optional() })).optional() },
     async run(a, ctx) {
       const p = getProject(ctx.projectId())
       const { clipIds, all, ...values } = a
@@ -524,8 +524,8 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_transition',
-    description: 'Transición de entrada a un clip, desde el anterior: fade, slide_left, slide_up, zoom, wipe, none.',
-    shape: { clipId: zId, type: z.enum(['fade', 'slide_left', 'slide_up', 'zoom', 'wipe', 'none']), duration: zNum.optional() },
+    description: 'Transición de entrada a un clip, desde el anterior: fade, slide_left, slide_up, zoom, wipe, none. anchor: start (empieza en el corte, por defecto), center (centrada en el corte, ideal para cortes al beat) o end (termina en el corte). El audio también se funde.',
+    shape: { clipId: zId, type: z.enum(['fade', 'slide_left', 'slide_up', 'zoom', 'wipe', 'none']), duration: zNum.optional(), anchor: z.enum(['start', 'center', 'end']).optional() },
     async run(a, ctx) { edit(ctx, [{ op: 'add_transition', args: a }], `Transición ${a.type}`); return 'Listo.' }
   },
   {

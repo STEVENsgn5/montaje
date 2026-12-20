@@ -87,6 +87,7 @@ export function listStyles(): Style[] {
 export const getStyle = (id?: string): Style | undefined => (id ? listStyles().find((s) => s.id === id) : undefined)
 
 export function saveStyle(style: Style): Style {
+  if (style.id && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(style.id)) throw new Error('Id de estilo no válido: solo letras, números, punto, guion y guion bajo')
   // Un estilo nuevo con el nombre de otro no debe sobrescribirlo.
   let id = style.id
   if (!id) {
@@ -158,7 +159,10 @@ export function removeStyleExample(styleId: string, exampleId: string): Style {
   return getStyle(saved.id) ?? saved
 }
 
-export function deleteStyle(id: string) { rmSync(join(stylesDir(), id), { recursive: true, force: true }) }
+export function deleteStyle(id: string) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) throw new Error('Id de estilo no válido')
+  rmSync(join(stylesDir(), id), { recursive: true, force: true })
+}
 
 export function listBrands(): Brand[] {
   ensureLibrary()

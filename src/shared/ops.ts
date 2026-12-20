@@ -40,6 +40,10 @@ function shiftClipStart(c: Clip, delta: number) {
   if (isVisual(c) && c.transform.keyframes) {
     c.transform.keyframes = c.transform.keyframes.map((k) => ({ ...k, t: k.t - delta })).filter((k) => k.t >= -EPS)
   }
+  if (isVisual(c) && c.colorKeyframes) {
+    c.colorKeyframes = c.colorKeyframes.map((k) => ({ ...k, t: k.t - delta }))
+    // conserva el valor vigente al nuevo inicio como primer fotograma
+  }
   if ((c.type === 'video' || c.type === 'audio') && c.duck) {
     c.duck = c.duck.map((d) => ({ ...d, start: d.start - delta, end: d.end - delta })).filter((d) => d.end > 0)
   }
@@ -190,6 +194,9 @@ export const ops: Record<string, Op> = {
     let track = a.trackId ? requireTrack(p, a.trackId) : firstTrack(p, kind, ctx)
     const requested = { id: track.id, name: track.name }
     let start: number = a.start ?? track.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0)
+    if (typeof start !== 'number' || !Number.isFinite(start) || start < 0) throw new Error(`start debe ser >= 0 (recibido ${start})`)
+    if (typeof inPoint !== 'number' || !Number.isFinite(inPoint) || inPoint < 0) throw new Error(`in debe ser >= 0 (recibido ${inPoint})`)
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error(`duration debe ser > 0 (recibido ${duration})`)
     if (track.kind !== kind) throw new Error(`La pista ${track.name} no admite ${asset.kind}`)
     if (!freeSpace(track, start, duration)) {
       // Busca una pista libre del mismo tipo antes de crear otra.
@@ -311,8 +318,22 @@ export const ops: Record<string, Op> = {
     const clip = requireClip(p, a.clipId)
     if (!isVisual(clip)) throw new Error('Este clip no tiene transformación')
     const t: Transform = clip.transform
+    for (const key of ['x', 'y', 'scale', 'rotation', 'opacity'] as const) {
+      if (a[key] === undefined) continue
+      if (typeof a[key] !== 'number' || !Number.isFinite(a[key])) throw new Error(`${key} debe ser un número`)
+    }
     for (const key of ['x', 'y', 'scale', 'rotation', 'opacity', 'fit'] as const) if (a[key] !== undefined) (t as any)[key] = a[key]
-    if (a.keyframes !== undefined) t.keyframes = a.keyframes as Keyframe[]
+    if (a.keyframes !== undefined) {
+      if (a.keyframes === null) delete t.keyframes
+      else {
+        if (!Array.isArray(a.keyframes)) throw new Error('keyframes debe ser una lista')
+        for (const k of a.keyframes) {
+          if (!k || typeof k !== 'object' || typeof k.t !== 'number' || !Number.isFinite(k.t) || k.t < 0) throw new Error('Cada keyframe necesita t >= 0 (segundos desde el inicio del clip); no se admiten null')
+          for (const key of ['x', 'y', 'scale', 'rotation', 'opacity']) if (k[key] !== undefined && (typeof k[key] !== 'number' || !Number.isFinite(k[key]))) throw new Error(`keyframe.${key} debe ser un número`)
+        }
+        t.keyframes = a.keyframes as Keyframe[]
+      }
+    }
     if (a.fadeIn !== undefined) clip.fadeIn = a.fadeIn
     if (a.fadeOut !== undefined) clip.fadeOut = a.fadeOut
   },
@@ -359,8 +380,33 @@ export const ops: Record<string, Op> = {
     const clip = requireClip(p, a.clipId)
     if (!isVisual(clip)) throw new Error('Solo se puede corregir color en video o imagen')
     const c = { ...NEUTRAL_COLOR, ...clip.color }
-    for (const key of ['brightness', 'contrast', 'saturation', 'temperature', 'vignette'] as const) if (a[key] !== undefined) c[key] = a[key]
+    const ranges: Record<string, [number, number]> = {
+      brightness: [0, 4], contrast: [0, 3], saturation: [0, 3], temperature: [-1, 1], vignette: [0, 1], exposure: [-4, 4], highlights: [-1, 1], shadows: [-1, 1]
+    }
+    for (const key of Object.keys(ranges) as (keyof typeof ranges)[]) {
+      if (a[key] === undefined) continue
+      const v = Number(a[key])
+      if (!Number.isFinite(v)) throw new Error(`${String(key)} debe ser un número`)
+      const [lo, hi] = ranges[key]
+      if (v < lo || v > hi) throw new Error(`${String(key)} debe estar entre ${lo} y ${hi} (recibido ${v})`)
+      ;(c as any)[key] = v
+    }
     clip.color = c
+    if (a.keyframes !== undefined) {
+      if (a.keyframes === null || (Array.isArray(a.keyframes) && !a.keyframes.length)) delete clip.colorKeyframes
+      else {
+        if (!Array.isArray(a.keyframes)) throw new Error('keyframes debe ser una lista de {t, exposure?, highlights?, shadows?, ...}')
+        for (const k of a.keyframes) {
+          if (!k || typeof k.t !== 'number' || !Number.isFinite(k.t) || k.t < 0) throw new Error('Cada fotograma clave de color necesita t >= 0 (segundos desde el inicio del clip)')
+          for (const key of Object.keys(ranges)) {
+            if (k[key] === undefined) continue
+            const [lo, hi] = ranges[key]
+            if (typeof k[key] !== 'number' || k[key] < lo || k[key] > hi) throw new Error(`keyframe.${key} debe estar entre ${lo} y ${hi}`)
+          }
+        }
+        clip.colorKeyframes = [...a.keyframes].sort((x: any, y: any) => x.t - y.t)
+      }
+    }
   },
 
   set_speed(p, a) {
@@ -375,14 +421,25 @@ export const ops: Record<string, Op> = {
   set_audio(p, a) {
     const clip = requireClip(p, a.clipId)
     if (clip.type !== 'video' && clip.type !== 'audio') throw new Error('Este clip no tiene audio')
+    if (a.volume !== undefined && (typeof a.volume !== 'number' || !Number.isFinite(a.volume) || a.volume < 0 || a.volume > 4)) throw new Error('volume debe estar entre 0 y 4 (1 = original)')
+    for (const key of ['audioFadeIn', 'audioFadeOut'] as const) {
+      if (a[key] === undefined) continue
+      if (typeof a[key] !== 'number' || !Number.isFinite(a[key]) || a[key] < 0) throw new Error(`${key} debe ser >= 0 (segundos)`)
+      if (a[key] > clip.duration) throw new Error(`${key} (${a[key]} s) no puede superar la duración del clip (${clip.duration.toFixed(2)} s)`)
+    }
     for (const key of ['volume', 'audioFadeIn', 'audioFadeOut', 'duck'] as const) if (a[key] !== undefined) (clip as any)[key] = a[key]
   },
 
   add_transition(p, a) {
     const clip = requireClip(p, a.clipId)
     if (!isVisual(clip)) throw new Error('Las transiciones aplican a video o imagen')
-    if (a.type === 'none') delete clip.transitionIn
-    else clip.transitionIn = { type: a.type, duration: a.duration ?? 0.4 }
+    if (a.type === 'none') { delete clip.transitionIn; return }
+    if (!['fade', 'slide_left', 'slide_up', 'zoom', 'wipe'].includes(a.type)) throw new Error(`Transición desconocida: ${a.type}. Opciones: fade, slide_left, slide_up, zoom, wipe, none`)
+    const duration = a.duration ?? 0.4
+    if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0 || duration > Math.max(0.05, clip.duration)) throw new Error('La duración de la transición debe ser > 0 y no superar la del clip')
+    const anchor = a.anchor ?? 'start'
+    if (!['start', 'center', 'end'].includes(anchor)) throw new Error('anchor debe ser start, center o end')
+    clip.transitionIn = anchor === 'start' ? { type: a.type, duration } : { type: a.type, duration, anchor }
   },
 
   add_text(p, a, ctx) {

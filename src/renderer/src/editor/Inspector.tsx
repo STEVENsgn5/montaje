@@ -118,6 +118,9 @@ function Adjust({ clip }: { clip: VideoClip | ImageClip }) {
   const c = { ...NEUTRAL_COLOR, ...clip.color }
   return (
     <Group title="Ajustes de color" action={<button className="link-btn" onClick={() => void edit([{ op: 'set_color', args: { clipId: clip.id, ...NEUTRAL_COLOR } }], 'Restablecer color')}>Restablecer</button>}>
+      <Num label="Exposición (estops)" value={c.exposure ?? 0} min={-2} max={2} step={0.05} format={(v) => v.toFixed(2)} op="set_color" field="exposure" clipId={clip.id} />
+      <Num label="Altas luces" value={c.highlights ?? 0} min={-1} max={1} step={0.01} format={(v) => v.toFixed(2)} op="set_color" field="highlights" clipId={clip.id} />
+      <Num label="Sombras" value={c.shadows ?? 0} min={-1} max={1} step={0.01} format={(v) => v.toFixed(2)} op="set_color" field="shadows" clipId={clip.id} />
       <Num label="Brillo" value={c.brightness} min={0.4} max={1.6} step={0.01} format={pct} op="set_color" field="brightness" clipId={clip.id} />
       <Num label="Contraste" value={c.contrast} min={0.5} max={1.6} step={0.01} format={pct} op="set_color" field="contrast" clipId={clip.id} />
       <Num label="Saturación" value={c.saturation} min={0} max={2} step={0.01} format={pct} op="set_color" field="saturation" clipId={clip.id} />

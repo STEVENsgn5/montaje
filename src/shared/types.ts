@@ -43,6 +43,18 @@ export interface ColorGrade {
   saturation: number
   temperature: number // -1 frío, 1 cálido
   vignette: number // 0..1
+  /** Exposición en estops (-3..3). 0 = neutro. */
+  exposure?: number
+  /** Altas luces (-1..1): negativo recupera cielos quemados, positivo las aviva. */
+  highlights?: number
+  /** Sombras (-1..1): positivo sube las zonas oscuras, negativo las hunde. */
+  shadows?: number
+}
+
+/** Fotograma clave de color; `t` relativo al inicio del clip. Solo las propiedades presentes se animan. */
+export interface ColorKeyframe extends Partial<ColorGrade> {
+  t: number
+  ease?: Easing
 }
 
 export type MatteEffect = 'cutout' | 'blur_background' | 'dim_background'
@@ -52,7 +64,9 @@ export type Mask =
   | { type: 'matte'; matteId: string; effect: MatteEffect; invert: boolean; feather: number; amount: number }
 
 export type TransitionType = 'fade' | 'slide_left' | 'slide_up' | 'zoom' | 'wipe'
-export interface Transition { type: TransitionType; duration: number }
+/** `start`: empieza en el corte (por defecto). `end`: termina justo en el corte. `center`: centrada en el corte (útil para cortes al beat). */
+export type TransitionAnchor = 'start' | 'center' | 'end'
+export interface Transition { type: TransitionType; duration: number; anchor?: TransitionAnchor }
 
 export interface KenBurns { fromScale: number; toScale: number; fromX: number; toX: number; fromY: number; toY: number }
 
@@ -73,6 +87,7 @@ export interface VisualProps {
   transitionIn?: Transition
   mask?: Mask
   color?: ColorGrade
+  colorKeyframes?: ColorKeyframe[]
 }
 
 export interface AudioProps {

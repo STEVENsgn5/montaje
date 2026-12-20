@@ -16,7 +16,10 @@ const exec = promisify(execFile)
 const unpacked = (p: string) => p.replace('app.asar', 'app.asar.unpacked')
 const animRoot = () => unpacked(join(app.getAppPath(), 'resources', 'anim'))
 const moduleRoot = (pkg: string) => join(app.getAppPath(), 'node_modules', pkg)
-export const sceneDir = (projectId: string, sceneId: string) => join(projectDir(projectId), 'animations', sceneId)
+export const sceneDir = (projectId: string, sceneId: string) => {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(String(sceneId))) throw new Error(`Id de escena no válido: ${sceneId}`)
+  return join(projectDir(projectId), 'animations', sceneId)
+}
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
