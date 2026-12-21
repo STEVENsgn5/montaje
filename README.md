@@ -1,25 +1,42 @@
 # RawCut
 
-Editor de video de .RAW.
+**Editor de video para macOS en el que Claude edita contigo, con un equipo de agentes, sobre un timeline real que puedes inspeccionar, corregir y revertir.**
 
-Editor de video para macOS donde Claude edita con un equipo de agentes, sobre un timeline real que puedes inspeccionar, corregir y revertir. El plan completo y la investigación están en [docs/PLAN.md](docs/PLAN.md).
+Hecho por [.RAW](https://github.com/STEVENsgn5), producción audiovisual. El plan completo y la investigación están en [docs/PLAN.md](docs/PLAN.md).
 
-## Uso
+## Qué hace
+
+- **Edición con agentes:** pides el resultado y Claude corta, ordena, sube el ritmo y añade textos sobre el timeline. Cada cambio queda en el historial y se puede deshacer.
+- **Editor manual al estilo CapCut:** pistas, fotogramas clave, transiciones, inspector y atajos de teclado.
+- **Análisis local:** transcripción, recorte de personas y seguimiento de caras con un binario nativo en Swift.
+- **Color:** brillo, contraste, exposición en pasos (estops), altas luces y sombras, también animados por fotogramas clave.
+- **Exportación en cola:** varias exportaciones se encadenan una tras otra; si el motor se queda detenido, se reinicia y reintenta.
+- **Videos animados:** escenas HTML (GSAP en 2D, Three.js en 3D) grabadas cuadro a cuadro.
+- **Control desde Claude Code:** servidor MCP local.
+
+## Requisitos
+
+- Mac con Apple Silicon y macOS 26 o superior (la transcripción usa `SpeechAnalyzer`).
+- Node.js y Xcode Command Line Tools, para compilar el binario nativo.
+- Claude Code con sesión iniciada, o una clave de Anthropic guardada en Ajustes.
+
+## Instalación
 
 ```bash
+git clone https://github.com/STEVENsgn5/rawcut.git
+cd rawcut
 npm install
 npm run dev
 ```
 
-Para generar la app:
+Para generar la app e instalarla en `/Applications` (cierra RawCut antes):
 
 ```bash
 npm run dist
+npm run install-app
 ```
 
-Queda en `dist/mac-arm64/RawCut.app`.
-
-**Requisitos:** Mac con Apple Silicon y macOS 26 o superior (transcripción con `SpeechAnalyzer`), Xcode Command Line Tools para compilar el binario nativo y Claude Code con sesión iniciada, o una clave de Anthropic en Ajustes.
+La app queda en `dist/mac-arm64/RawCut.app`.
 
 ## Errores y salida
 
